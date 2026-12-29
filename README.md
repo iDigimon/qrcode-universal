@@ -11,13 +11,22 @@
 [download-image]: https://img.shields.io/npm/dm/qrcode-universal.svg?style=flat-square
 [download-url]: https://www.npmjs.com/package/qrcode-universal
 
-**English** · [简体中文](docs/README.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [日本語](docs/README.ja.md) · [Français](docs/README.fr.md) · [Español](docs/README.es.md)
-
-[**Full documentation**](docs/README.md) · [Try the interactive demo](https://idigimon.github.io/qrcode-universal/?lang=en)
+[**Full documentation**](docs/README.md) · [Installation](#installation) · [Try the interactive demo](https://idigimon.github.io/qrcode-universal/?lang=en)
 
 Generate QR codes in the browser and Node.js. Encode text or bytes once, then reuse the matrix for SVG, PNG, Canvas, Vue 2, Vue 3, or React. The plain JavaScript entry has no third-party runtime dependencies.
 
 The encoder supports UTF-8, binary data, all 40 QR Code Model 2 versions, four error correction levels, and eight masks.
+
+## Documentation
+
+[English](docs/README.md) · [简体中文](docs/README.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [日本語](docs/README.ja.md) · [Français](docs/README.fr.md) · [Español](docs/README.es.md)
+
+- [Browser and Node.js examples](docs/en/recipes.md) — Generate your first QR code with JavaScript or TypeScript.
+- [Encoding](docs/en/encoding.md) — Choose a mode, version and error correction level.
+- [Rendering and styling](docs/en/rendering.md) — Style SVG and PNG exports with gradients and logos, or draw on Canvas with Path2D.
+- [Components and SSR](docs/en/components.md) — Integrate Vue 2, Vue 3 or React and hydrate server-rendered previews.
+- [Web Workers](docs/en/workers.md) — Generate batches, limit concurrency and cancel jobs.
+- [Troubleshooting](docs/en/troubleshooting.md) — Look up error codes and diagnose scanning problems.
 
 ## Installation
 
