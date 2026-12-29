@@ -24,7 +24,7 @@ pnpm add qrcode-universal
 
 使用 npm 的项目可执行 `npm install qrcode-universal`。一个包包含全部子路径。原生 JavaScript 无需安装 React、Vue 或原生图形库。安装包支持 Node.js 16.0.0 及以上版本，构建仓库源码时要使用较新的工具链。
 
-**测试本地源码包**。在仓库中使用 Node.js 24，依次执行 `pnpm install --frozen-lockfile` 和 `pnpm pack`。在另一个应用中执行 `pnpm add /absolute/path/to/qrcode-universal-0.1.0.tgz`，将路径替换为打包命令输出的实际路径。
+**测试本地源码包**。在仓库中使用 Node.js 24，依次执行 `pnpm install --frozen-lockfile` 和 `pnpm pack`。在另一个应用中执行 `pnpm add /absolute/path/to/qrcode-universal-0.2.0.tgz`，将路径替换为打包命令输出的实际路径。
 
 <a name="section-2"></a>
 

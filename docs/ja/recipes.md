@@ -24,7 +24,7 @@ pnpm add qrcode-universal
 
 npm を使う場合は `npm install qrcode-universal` を実行します。すべてのサブパスがこのパッケージに含まれます。通常の JavaScript では React、Vue、ネイティブの描画ライブラリは不要です。利用側の Node.js は 16.0.0 以上が必要です。リポジトリのビルドには新しい開発環境を使います。
 
-**ローカルで試す場合**はリポジトリで Node.js 24 を使い、`pnpm install --frozen-lockfile`、`pnpm pack` の順に実行します。別のアプリで `pnpm add /absolute/path/to/qrcode-universal-0.1.0.tgz` を実行してください。パスには実際に出力されたファイルを指定します。
+**ローカルで試す場合**はリポジトリで Node.js 24 を使い、`pnpm install --frozen-lockfile`、`pnpm pack` の順に実行します。別のアプリで `pnpm add /absolute/path/to/qrcode-universal-0.2.0.tgz` を実行してください。パスには実際に出力されたファイルを指定します。
 
 <a name="section-2"></a>
 

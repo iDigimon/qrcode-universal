@@ -24,7 +24,7 @@ pnpm add qrcode-universal
 
 Si usas npm, ejecuta `npm install qrcode-universal`. Un solo paquete incluye todas las rutas de importación. Con JavaScript puro puedes prescindir de React, Vue y las bibliotecas gráficas nativas. El paquete admite Node.js 16.0.0 o posterior. Para compilar el repositorio se usan herramientas más recientes.
 
-**Para probar una copia local**, usa Node.js 24 en el repositorio y ejecuta `pnpm install --frozen-lockfile` y luego `pnpm pack`. En otra aplicación ejecuta `pnpm add /absolute/path/to/qrcode-universal-0.1.0.tgz` con la ruta real del archivo generado.
+**Para probar una copia local**, usa Node.js 24 en el repositorio y ejecuta `pnpm install --frozen-lockfile` y luego `pnpm pack`. En otra aplicación ejecuta `pnpm add /absolute/path/to/qrcode-universal-0.2.0.tgz` con la ruta real del archivo generado.
 
 <a name="section-2"></a>
 

@@ -36,7 +36,7 @@ pnpm example:browser
 
 開啟 Vite 顯示的網址，就能調整漸層、標誌（Logo）和錯誤更正等級，切換三種預覽格式並下載圖片。
 
-執行 `pnpm example:node` 會在 `examples/output/` 產生 SVG、一般 PNG 和以串流寫入的 PNG。若要在另一個專案試用本機版本，請先執行 `pnpm pack` 建置並封裝套件，接著在該專案執行 `pnpm add /path/to/qrcode-universal-0.1.0.tgz`，無須先發布至套件登錄站。
+執行 `pnpm example:node` 會在 `examples/output/` 產生 SVG、一般 PNG 和以串流寫入的 PNG。若要在另一個專案試用本機版本，請先執行 `pnpm pack` 建置並封裝套件，接著在該專案執行 `pnpm add /path/to/qrcode-universal-0.2.0.tgz`，無須先發布至套件登錄站。
 
 ## 一份矩陣，三種輸出
 

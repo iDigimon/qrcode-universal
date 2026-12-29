@@ -34,7 +34,7 @@ pnpm install --frozen-lockfile
 pnpm example:browser
 ```
 
-打开 Vite 输出的地址可切换渐变、Logo、纠错级别及三类预览并下载图片。运行 `pnpm example:node` 在 `examples/output/` 生成 SVG、普通 PNG 和流式 PNG。运行 `pnpm pack` 构建并打包，在另一个项目用 `pnpm add /path/to/qrcode-universal-0.1.0.tgz` 安装本地文件，无需先发布到注册表。
+打开 Vite 输出的地址可切换渐变、Logo、纠错级别及三类预览并下载图片。运行 `pnpm example:node` 在 `examples/output/` 生成 SVG、普通 PNG 和流式 PNG。运行 `pnpm pack` 构建并打包，在另一个项目用 `pnpm add /path/to/qrcode-universal-0.2.0.tgz` 安装本地文件，无需先发布到注册表。
 
 ## 一份矩阵，三种输出
 

@@ -36,7 +36,7 @@ pnpm example:browser
 
 Vite が表示する URL を開くと、グラデーション、ロゴ、誤り訂正レベルを変更できます。3 種類のプレビューを切り替えたり、画像をダウンロードしたりできます。
 
-`pnpm example:node` は `examples/output/` に SVG、通常の PNG、ストリームで書き出した PNG を保存します。ローカルのビルドを別のプロジェクトで試すには、まず `pnpm pack` でパッケージを作成し、利用先で `pnpm add /path/to/qrcode-universal-0.1.0.tgz` を実行します。レジストリへの公開は不要です。
+`pnpm example:node` は `examples/output/` に SVG、通常の PNG、ストリームで書き出した PNG を保存します。ローカルのビルドを別のプロジェクトで試すには、まず `pnpm pack` でパッケージを作成し、利用先で `pnpm add /path/to/qrcode-universal-0.2.0.tgz` を実行します。レジストリへの公開は不要です。
 
 ## 1 つのマトリックスから 3 形式に出力する
 

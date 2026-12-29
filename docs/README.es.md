@@ -34,7 +34,7 @@ pnpm install --frozen-lockfile
 pnpm example:browser
 ```
 
-Abre la dirección que muestra Vite para probar los degradados, añadir un logotipo, ajustar el nivel de corrección de errores, comparar las tres vistas previas y descargar las imágenes. Ejecuta `pnpm example:node` para generar en `examples/output/` un SVG y dos archivos PNG, uno de ellos mediante un flujo de datos. Para probar el paquete en otro proyecto antes de publicarlo, crea el archivo con `pnpm pack` e instálalo desde ese proyecto con `pnpm add /path/to/qrcode-universal-0.1.0.tgz`.
+Abre la dirección que muestra Vite para probar los degradados, añadir un logotipo, ajustar el nivel de corrección de errores, comparar las tres vistas previas y descargar las imágenes. Ejecuta `pnpm example:node` para generar en `examples/output/` un SVG y dos archivos PNG, uno de ellos mediante un flujo de datos. Para probar el paquete en otro proyecto antes de publicarlo, crea el archivo con `pnpm pack` e instálalo desde ese proyecto con `pnpm add /path/to/qrcode-universal-0.2.0.tgz`.
 
 ## Una matriz, tres formatos de salida
 

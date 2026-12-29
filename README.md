@@ -47,7 +47,7 @@ pnpm example:browser
 
 Open the URL printed by Vite to try gradients, a logo, error correction, and three preview formats. The [demo](https://idigimon.github.io/qrcode-universal/) follows your browser’s preferred languages and falls back to English. Choose a language to remember it on this device, or select **Auto** to follow the browser again.
 
-Run `pnpm example:node` to write SVG, PNG, and streamed PNG files to `examples/output/`. To try a local build, run `pnpm pack` and install the resulting archive in another project with `pnpm add /path/to/qrcode-universal-0.1.0.tgz`.
+Run `pnpm example:node` to write SVG, PNG, and streamed PNG files to `examples/output/`. To try a local build, run `pnpm pack` and install the resulting archive in another project with `pnpm add /path/to/qrcode-universal-0.2.0.tgz`.
 
 ## One matrix, three outputs
 
