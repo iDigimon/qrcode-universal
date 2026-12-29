@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>QR code · JavaScript</title>
+<!-- Open this file directly after pnpm build. No development server is needed. -->
+<body>
+  <qr-language></qr-language>
+  <div><canvas role="img" data-label="image"></canvas></div>
+  <script src="./public/language.js"></script>
+  <script src="../dist/qrcode-universal.iife.js"></script>
+  <script>
+    const { encode, drawCanvas } = QRCodeUniversal
+    const qr = encode('https://example.org/', { ecl: 'H' })
+    drawCanvas(document.querySelector('canvas'), qr, { size: 296, dark: '#183c34' })
+  </script>
+</body>
+</html>

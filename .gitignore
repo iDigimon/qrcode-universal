@@ -80,7 +80,6 @@ out
 
 # Nuxt.js build / generate output
 .nuxt
-dist
 .output
 
 # NitroJS
@@ -155,3 +154,53 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Generated library and example files
+dist/
+examples/output/
+
+# Local development documentation
+/wiki/
+
+# Local AI assistant instructions, settings and sessions
+AGENTS.md
+AGENTS.local.md
+AGENTS.override.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+CODEX.md
+AI.md
+SKILL.md
+.ai/
+.agent/
+.agents/
+.codex/
+.claude/
+.claude.json
+.gemini/
+.cursor/
+.cursorrules
+.cursorignore
+.cursorindexingignore
+.windsurf/
+.windsurfrules
+.clinerules
+.roo/
+.roorules
+.aider*
+.continue/
+.opencode/
+opencode.json
+opencode.jsonc
+.mcp.json
+.vscode/mcp.json
+
+# GitHub Copilot customization
+.copilot/
+.github/copilot-instructions.md
+.github/agents/
+.github/instructions/
+.github/prompts/
+.github/skills/
+.github/chatmodes/

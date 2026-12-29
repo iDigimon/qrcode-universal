@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      upload-package:
+        description: Collect source coverage and save the tested release tarball
+        type: boolean
+        default: false
+  push:
+    tags: ['**']
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+env:
+  # An unmerged PR can lose its temporary merge ref when it closes.
+  TEST_SHA: ${{ github.event_name == 'pull_request' && !github.event.pull_request.merged && github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  node:
+    name: Node.js ${{ matrix.node }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Include every released major, even odd and end-of-life versions.
+        node: [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TEST_SHA }}
+          persist-credentials: false
+      - name: Set up Node.js 24 for pnpm and build tools
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Set up Node.js ${{ matrix.node }} for runtime tests
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+      - name: Verify ESM and CommonJS output on the selected runtime
+        run: node scripts/runtime-test.mjs ${{ matrix.node }}
+      # Node.js 17 never shipped node:test. The adapter tests need module.registerHooks.
+      - name: Run encoding and rendering tests
+        if: matrix.node == 16
+        run: node --test tests/{advanced,core,core-geometry,render}.test.mjs
+      - name: Run encoding, rendering, PNG and Worker tests
+        if: matrix.node >= 18 && matrix.node < 22
+        run: node --test tests/{advanced,core,core-geometry,render,png,png-stream,worker}.test.mjs
+      - name: Run the full Node.js suite
+        if: matrix.node >= 22
+        run: node --test tests/*.test.mjs
+      - name: Generate SVG, PNG and streamed PNG with the built package
+        run: node examples/node.mjs
+      - name: Benchmark encoding, rendering and bundle sizes
+        if: matrix.node == 24
+        run: node scripts/bench.mjs
+
+  browser:
+    name: Chromium, Firefox and WebKit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TEST_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - name: Install Playwright browsers and system dependencies
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - name: Test browser rendering, downloads, workers, offline demo and SSR hydration
+        run: pnpm test:browser
+      - name: Build the production example
+        run: pnpm exec vite build examples --outDir output/site
+
+  package:
+    name: TypeScript and package consumers (Node.js 16.0.0 and latest LTS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TEST_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '16.0.0'
+      - name: Save the minimum runtime for testing installed packages
+        run: echo "QR_MIN_NODE=$(node -p 'process.execPath')" >> "$GITHUB_ENV"
+      - name: Set up the latest Node.js LTS for testing and packing
+        uses: actions/setup-node@v6
+        with:
+          node-version: 'lts/*'
+          check-latest: true
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - name: Check both TypeScript configurations
+        run: pnpm typecheck
+      - name: Run the Node.js suite with TypeScript source coverage
+        if: inputs.upload-package
+        run: pnpm test:coverage
+      - name: Test the tarball with plain JS, Vue 2, Vue 3, React 18 and React 19
+        run: pnpm test:pack --keep
+      - name: Save the LCOV report for the release
+        if: inputs.upload-package
+        uses: actions/upload-artifact@v7
+        with:
+          name: node-coverage
+          path: coverage/lcov.info
+          if-no-files-found: error
+          overwrite: true
+      - name: Upload the tested npm package
+        if: inputs.upload-package
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: artifacts/*.tgz
+          if-no-files-found: error
+          overwrite: true

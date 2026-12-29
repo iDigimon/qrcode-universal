@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR code generator · qrcode-universal</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <img width="32" height="32" src="/mark.svg" alt="">
+    <strong>qrcode-universal</strong>
+    <a id="docs" href="./docs/en/" target="_blank" rel="noopener noreferrer">
+      <span data-i18n="docs">Documentation</span>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+    </a>
+    <qr-language></qr-language>
+  </header>
+  <main>
+    <section>
+      <h1 data-i18n="heading">Create a QR code</h1>
+      <p data-i18n="intro">Preview changes as you type. Your data stays in this browser.</p>
+      <form id="controls">
+        <label for="content" data-i18n="content">URL or text</label>
+        <textarea id="content" rows="3" maxlength="7089" spellcheck="false">https://example.org/</textarea>
+        <div class="row">
+          <label><span data-i18n="correction">Error correction</span>
+            <select id="ecl"><option>L</option><option>M</option><option>Q</option><option selected>H</option></select>
+          </label>
+          <label><span data-i18n="size">Export size</span>
+            <select id="size"><option>256</option><option selected>512</option><option>1024</option><option>2048</option></select>
+          </label>
+        </div>
+        <fieldset>
+          <legend data-i18n="foreground">Foreground</legend>
+          <div class="switch">
+            <label><input type="radio" name="paint" value="solid"><span data-i18n="solid">Solid</span></label>
+            <label><input type="radio" name="paint" value="linear" checked><span data-i18n="linear">Linear</span></label>
+            <label><input type="radio" name="paint" value="radial"><span data-i18n="radial">Radial</span></label>
+          </div>
+        </fieldset>
+        <div class="row">
+          <label class="swatch"><input type="color" id="start" value="#183c34" data-label="start"><output></output></label>
+          <label class="swatch"><input type="color" id="end" value="#23598b" data-label="end"><output></output></label>
+        </div>
+        <label class="toggle"><input type="checkbox" id="logo" checked><span data-i18n="logo">Add a logo in the center</span></label>
+      </form>
+    </section>
+    <section id="preview">
+      <div class="switch" role="group" data-label="format">
+        <label><input type="radio" name="view" value="svg" checked>SVG</label>
+        <label><input type="radio" name="view" value="canvas">Canvas</label>
+        <label><input type="radio" name="view" value="png">PNG</label>
+      </div>
+      <div id="stage">
+        <img id="picture" alt="Generated QR code" hidden>
+        <canvas id="canvas" role="img" data-label="image" hidden></canvas>
+        <p id="warning" role="alert"></p>
+      </div>
+      <output id="info"></output>
+      <div class="row">
+        <button id="saveSVG" data-i18n="saveSVG" disabled>Download SVG</button>
+        <button id="savePNG" data-i18n="savePNG" disabled>Download PNG</button>
+      </div>
+    </section>
+  </main>
+  <script src="/language.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

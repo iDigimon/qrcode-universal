@@ -1,0 +1,61 @@
+name: Deploy examples to GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build examples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - name: Build the library and interactive example
+        run: pnpm example:build
+      - name: Include the offline and vanilla JS examples
+        run: |
+          node scripts/offline-example.mjs
+          site=examples/output/site
+          cp examples/output/playground.html "$site/"
+          mkdir -p "$site/vanilla" "$site/dist"
+          sed 's|./public/language.js|../language.js|' examples/vanilla.html > "$site/vanilla/index.html"
+          cp dist/qrcode-universal.iife.js "$site/dist/"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: examples/output/site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@v5
