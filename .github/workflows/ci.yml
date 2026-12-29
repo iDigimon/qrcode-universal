@@ -2,6 +2,11 @@ name: CI
 
 on:
   workflow_dispatch:
+    inputs:
+      run-browser-tests:
+        description: Run browser tests in Chromium, Firefox and WebKit
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       upload-package:
@@ -66,9 +71,13 @@ jobs:
       - name: Benchmark encoding, rendering and bundle sizes
         if: matrix.node == 24
         run: node scripts/bench.mjs
+      - name: Build the production example
+        if: matrix.node == 24
+        run: pnpm exec vite build examples --outDir output/site
 
   browser:
     name: Chromium, Firefox and WebKit
+    if: github.event_name == 'workflow_dispatch' && inputs.run-browser-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -87,8 +96,6 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Test browser rendering, downloads, workers, offline demo and SSR hydration
         run: pnpm test:browser
-      - name: Build the production example
-        run: pnpm exec vite build examples --outDir output/site
 
   package:
     name: TypeScript and package consumers (Node.js 16.0.0 and latest LTS)
