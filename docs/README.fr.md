@@ -38,7 +38,7 @@ Ouvrez l’adresse affichée par Vite pour essayer les dégradés, ajouter un lo
 
 Activez le logo central pour indiquer un chemin relatif ou une URL HTTPS. Réglez sa largeur, sa hauteur, le rayon des coins et la marge interne en modules du code QR. Masquer le fond du logo désactive aussi la marge interne. Le mode CORS par défaut est `anonymous`. Si l’image provient d’une autre origine, son serveur doit autoriser la requête via CORS.
 
-Exécutez `pnpm example:node` pour générer dans `examples/output/` un SVG et deux PNG, dont l’un est écrit en flux. Pour essayer le paquet localement avant sa publication, créez l’archive avec `pnpm pack`, puis installez-la dans un autre projet avec `pnpm add /path/to/qrcode-universal-0.2.0.tgz`.
+Exécutez `pnpm example:node` pour générer dans `examples/output/` un SVG et deux PNG, dont l’un est écrit en flux. Pour essayer le paquet localement avant sa publication, créez l’archive avec `pnpm pack`, puis installez-la dans un autre projet avec `pnpm add /path/to/qrcode-universal-1.0.0.tgz`.
 
 ## Une matrice, trois formats de sortie
 

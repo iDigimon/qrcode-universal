@@ -38,7 +38,7 @@ pnpm example:browser
 
 啟用中央標誌後，可輸入圖片的相對路徑或 HTTPS 網址，以 QR Code 的模組為單位設定寬度、高度、圓角半徑和留白。關閉底板後，留白也會停用。跨來源模式預設為 `anonymous`。載入跨來源圖片時，圖片伺服器須透過 CORS 允許該請求。
 
-執行 `pnpm example:node` 會在 `examples/output/` 產生 SVG、一般 PNG 和以串流寫入的 PNG。若要在另一個專案試用本機版本，請先執行 `pnpm pack` 建置並封裝套件，接著在該專案執行 `pnpm add /path/to/qrcode-universal-0.2.0.tgz`，無須先發布至套件登錄站。
+執行 `pnpm example:node` 會在 `examples/output/` 產生 SVG、一般 PNG 和以串流寫入的 PNG。若要在另一個專案試用本機版本，請先執行 `pnpm pack` 建置並封裝套件，接著在該專案執行 `pnpm add /path/to/qrcode-universal-1.0.0.tgz`，無須先發布至套件登錄站。
 
 ## 一份矩陣，三種輸出
 

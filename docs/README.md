@@ -38,7 +38,7 @@ Open the URL printed by Vite to try gradients, a logo, error correction, and thr
 
 Enable the centered logo to enter a relative path or HTTPS URL. Set the width, height, corner radius, and padding in QR modules. Turning off the backing plate also disables padding. Cross-origin mode defaults to `anonymous`. For images from another origin, the server must allow the request via CORS.
 
-Run `pnpm example:node` to write SVG, PNG, and streamed PNG files to `examples/output/`. To try a local build, run `pnpm pack` and install the resulting archive in another project with `pnpm add /path/to/qrcode-universal-0.2.0.tgz`.
+Run `pnpm example:node` to write SVG, PNG, and streamed PNG files to `examples/output/`. To try a local build, run `pnpm pack` and install the resulting archive in another project with `pnpm add /path/to/qrcode-universal-1.0.0.tgz`.
 
 ## One matrix, three outputs
 

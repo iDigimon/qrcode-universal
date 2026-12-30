@@ -38,7 +38,7 @@ Abre la dirección que muestra Vite para probar los degradados, añadir un logot
 
 Activa el logotipo central para indicar una ruta relativa o una URL HTTPS. Ajusta el ancho, el alto, el radio de las esquinas y el margen interno en módulos del código QR. Si ocultas el fondo del logotipo, también se desactiva el margen interno. El modo CORS predeterminado es `anonymous`. Si la imagen procede de otro origen, su servidor debe permitir la solicitud mediante CORS.
 
-Ejecuta `pnpm example:node` para generar en `examples/output/` un SVG y dos archivos PNG, uno de ellos mediante un flujo de datos. Para probar el paquete en otro proyecto antes de publicarlo, crea el archivo con `pnpm pack` e instálalo desde ese proyecto con `pnpm add /path/to/qrcode-universal-0.2.0.tgz`.
+Ejecuta `pnpm example:node` para generar en `examples/output/` un SVG y dos archivos PNG, uno de ellos mediante un flujo de datos. Para probar el paquete en otro proyecto antes de publicarlo, crea el archivo con `pnpm pack` e instálalo desde ese proyecto con `pnpm add /path/to/qrcode-universal-1.0.0.tgz`.
 
 ## Una matriz, tres formatos de salida
 

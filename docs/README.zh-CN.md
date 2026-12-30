@@ -38,7 +38,7 @@ pnpm example:browser
 
 启用中心 Logo 后，可填写图片的相对路径或 HTTPS 网址，以二维码模块为单位设置宽度、高度、圆角半径和留白。关闭底板后，留白也会停用。跨域模式默认为 `anonymous`。加载跨域图片时，图片服务器需通过 CORS 允许该请求。
 
-运行 `pnpm example:node` 在 `examples/output/` 生成 SVG、普通 PNG 和流式 PNG。运行 `pnpm pack` 构建并打包，在另一个项目用 `pnpm add /path/to/qrcode-universal-0.2.0.tgz` 安装本地文件，无需先发布到注册表。
+运行 `pnpm example:node` 在 `examples/output/` 生成 SVG、普通 PNG 和流式 PNG。运行 `pnpm pack` 构建并打包，在另一个项目用 `pnpm add /path/to/qrcode-universal-1.0.0.tgz` 安装本地文件，无需先发布到注册表。
 
 ## 一份矩阵，三种输出
 
