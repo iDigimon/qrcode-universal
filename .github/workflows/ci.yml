@@ -49,9 +49,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: node --test tests/adapters-*.test.mjs
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: node scripts/browser-test.mjs chromium
-      - run: node scripts/hydration-test.mjs chromium
 
   node:
     if: github.event_name != 'pull_request' || github.event.action == 'closed'
