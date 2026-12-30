@@ -63,7 +63,9 @@ try {
 | `encode?` | `EncodeOptions` | `version`, `ecl`, `mask`, `mode` |
 | `render?` | `PNGOptions` / `SVGOptions` | `png` → `PNGOptions` · `svg` → `SVGOptions` |
 
-Import the types `QRRequest`, `QRWorkerClient` and `QRWorkerScope` from the worker entry. The client copies requests, including queued byte views. Only the newly created PNG output buffer is transferred. For PNG logos, call `loadLogo` on the page and pass its pixel data. The worker cannot use the page DOM.
+Import the types `QRRequest`, `QRWorkerClient` and `QRWorkerScope` from the worker entry. For a PNG logo, call `loadLogo` on the page and pass its pixels. The worker cannot access the page DOM.
+
+`generate` snapshots input bytes and logo pixels during the call, even for queued jobs and views backed by `SharedArrayBuffer`. It copies only the bytes in each view. Pause concurrent writers during the call. Once it returns, you can reuse the arrays. Only the new PNG output buffer is transferred.
 
 <a name="section-3"></a>
 

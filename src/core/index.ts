@@ -1,3 +1,4 @@
+import { byteViewKind, byteViewLength } from '../internal/bytes.js'
 import { QRError } from '../types.js'
 import type { EncodeOptions, Input, Mode, QRMatrix } from '../types.js'
 import { qrcodegen } from './vendor/qrcodegen.js'
@@ -14,14 +15,16 @@ function makeSegments(value: Input, mode: Mode | 'auto'): {
 } {
   if (typeof value !== 'string') {
     // Accept Buffer and Uint8Array views from other realms, excluding clamped arrays.
-    if (!ArrayBuffer.isView(value) || Object.prototype.toString.call(value) !== '[object Uint8Array]' || !value.length) {
+    const length = byteViewKind(value) === 'Uint8Array' ? byteViewLength(value) : 0
+    if (!length) {
       throw new QRError('INVALID_INPUT', 'Expected a non-empty string or Uint8Array')
     }
     if (mode !== 'auto' && mode !== 'byte') {
       throw new QRError('INVALID_OPTION', 'Binary input requires byte mode')
     }
-    if (value.length > 2953) tooLong()
-    return { mode: 'byte', segments: [QrSegment.makeBytes(Array.from(value))] }
+    if (length > 2953) tooLong()
+    const bytes = Array.from(Uint8Array.prototype.values.call(value))
+    return { mode: 'byte', segments: [QrSegment.makeBytes(bytes)] }
   }
 
   validateText(value)

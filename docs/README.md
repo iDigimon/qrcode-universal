@@ -36,6 +36,8 @@ pnpm example:browser
 
 Open the URL printed by Vite to try gradients, a logo, error correction, and three preview formats. The [demo](https://idigimon.github.io/qrcode-universal/) follows your browser’s preferred languages and falls back to English. Choose a language to remember it on this device, or select **Auto** to follow the browser again.
 
+Enable the centered logo to enter a relative path or HTTPS URL. Set the width, height, corner radius, and padding in QR modules. Turning off the backing plate also disables padding. Cross-origin mode defaults to `anonymous`. For images from another origin, the server must allow the request via CORS.
+
 Run `pnpm example:node` to write SVG, PNG, and streamed PNG files to `examples/output/`. To try a local build, run `pnpm pack` and install the resulting archive in another project with `pnpm add /path/to/qrcode-universal-0.2.0.tgz`.
 
 ## One matrix, three outputs
@@ -72,7 +74,7 @@ One npm package provides all entry points with ESM, CommonJS, and TypeScript sup
 
 | Import path | Exports |
 | --- | --- |
-| `qrcode-universal` | `encode`, `toSVG`, `toPNG`, `drawCanvas`, `QRError`, and shared types |
+| `qrcode-universal` | `encode`, `toSVG`, `toPNG`, `drawCanvas`, `checkLogoPlacement`, `LogoPlacementOptions`, `QRError`, and shared types |
 | `qrcode-universal/core` | `encode`, `QRError`, and encoding types |
 | `qrcode-universal/advanced` | `encodeOptimized` for mixed segments and `encodeKanji` for QR Kanji mode |
 | `qrcode-universal/svg` | `toSVG`, `getSVGParts` |
@@ -108,32 +110,37 @@ For Vue 2, import the components from `qrcode-universal/vue2` and register them 
 
 For server-side rendering, use SVG for a scannable first render. Canvas draws on the client by default. Set `ssr="svg"` to show an SVG until the canvas is ready.
 
+`QRCodeSVG` keeps external logo URLs in server-rendered markup and checks them again on mount to catch failures before hydration. When styles change, Canvas reuses pending requests or loaded images and skips failed URLs. After a failure, retry by changing `src` or `crossOrigin`, removing and restoring the logo, or remounting the component. Handle errors with `onLogoError` in React or Vue 3 TSX and `logo-error` in Vue templates.
+
 ### Gradients and logos
 
 ```js
-import { encode, toSVG, toPNG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toSVG, toPNG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
 
 const qr = encode('https://example.org/', { ecl: 'H' })
+const placement = { width: 5, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 const options = {
   size: 296,
   gradient: { type: 'radial', startColor: '#005948', endColor: '#0c2456' },
-  logo: { src: await loadLogo('/mark.svg'), width: 5, borderRadius: 1 }
+  logo: { ...placement, src: await loadLogo('/mark.svg') }
 }
 const svg = toSVG(qr, { ...options, idPrefix: 'ticket-42' })
 const png = await toPNG(qr, options)
 ```
 
-For gradients or rounded clipping in SVG, use a stable `idPrefix` unique to each code on the page. SVG and framework components accept same-origin relative URLs and HTTPS image URLs. To embed an image for offline use, pass decoded RGBA8 pixels as `{ width, height, data }`. In Node.js, supply the pixels yourself. The library makes no implicit network requests. Handle asynchronous logo failures with React’s `onLogoError` or Vue’s `logo-error`.
+For gradients or rounded clipping in SVG, use a stable `idPrefix` unique to each code on the page. SVG and framework components accept same-origin relative URLs and HTTPS image URLs. To embed an image for offline use, pass decoded RGBA8 pixels as `{ width, height, data }`. In Node.js, supply the pixels yourself. The library makes no implicit network requests.
 
-Logo size and position are measured in QR modules. The backing plate adds one module of padding on each side by default. If the logo overlaps a reserved area such as a finder or alignment pattern, the renderer throws `LOGO_OVERLAP`. Shrink, move, or remove the logo. Use error correction level H, keep both gradient endpoints distinct from the background, and test scans on real devices.
+`checkLogoPlacement` checks the logo and backing plate in QR modules before you load the image. The plate defaults to one module of padding per side. On version 1, a centered logo with a padded plate defaults to 1 × 1 module when you omit `x` and `y`. Explicit sizes never shrink. Overlap with a reserved pattern throws `LOGO_OVERLAP`. Version 7 reserves the center, so move or remove the logo. Use level H, keep both gradient endpoints distinct from the background, and test scans on real devices.
 
 ### Encoding and rendering options
 
 - `encode` defaults to `ecl: 'M'`. It picks a single numeric, alphanumeric, or byte segment, finds the smallest version that fits, and compares all eight masks. You can specify `version` from 1 to 40 or `mask` from 0 to 7. Non-ASCII text uses UTF-8 with ECI 26. Raw bytes are preserved.
-- `encodeOptimized` uses dynamic programming to choose segments. Without Shift_JIS support it skips Kanji candidates. An explicit call to `encodeKanji` reports an error in that environment.
+- `encodeOptimized` uses dynamic programming to choose segments. It uses UTF-8 for Shift_JIS extensions such as `①` and ambiguous symbols such as `～`. Set `kanji: false` to skip Kanji while retaining numeric and alphanumeric optimization. Without Shift_JIS support it skips Kanji automatically, and `encodeKanji` throws.
 - `size` defaults to 256 pixels including the quiet zone. The maximum side length is 4096 pixels. Set `margin` to at least four modules. The default colors are black on white. Both `dark` and `light` accept six-digit hex colors, and `light` also accepts `'transparent'`.
 - `toPNG` returns a Promise. It uses native compression when available and falls back to JavaScript. Set `compression: 'store'` to force uncompressed blocks. `toPNGStream` returns an async iterable that works with Node.js `pipeline`.
+- `toPNG` captures the logo pixels when called. `toPNGStream` captures them on the first `next()`. You can reuse the pixel data after that call.
 - `drawCanvas` defaults to `pixelRatio: 1`. Framework components read the device pixel ratio after mounting. `path2D` detects support automatically. Pass `'off'` to disable it or provide a factory for a compatible path. In Node.js, supply a compatible 2D canvas.
 - Inspect `QRError.code` for failures such as `DATA_TOO_LONG`, `INVALID_SIZE`, and `SVG_ID_REQUIRED`. Asynchronous errors propagate through the Promise or iterator.
 
@@ -153,6 +160,8 @@ await pipeline(toPNGStream(qr, { size: 580 }), createWriteStream('ticket.png'))
 
 For batch generation in a browser, call `installQRWorker(self)` in a separate worker script. In the main thread, pass the Worker instance to `createQRWorker`. Await `client.generate({ value, format: 'png' }, signal)` for PNG bytes or use `'svg'` for a string. Call `client.close()` when you’re done.
 
+`generate` copies only the visible bytes of each input and logo view, including views over `SharedArrayBuffer`. Pause concurrent writes during the call.
+
 ## Examples and verification
 
 The `examples/` directory includes the interactive demo, a standalone `vanilla.html`, Node.js file exports, a Web Worker queue, React JSX, and Vue 2 and Vue 3 single-file components.
@@ -167,7 +176,9 @@ pnpm test:pack
 pnpm bench
 ```
 
-Browser tests cover the interactive demo, the standalone script, workers, SSR hydration, and decoding after updates in all three frameworks. `pnpm test:coverage` writes the Node.js coverage report to `coverage/lcov.info`. Package tests install the same tarball in five temporary projects and need access to the dependency registry. Run `pnpm test:pack --keep` to retain the verified package in `artifacts/`.
+Browser tests cover the interactive demo, the standalone script, workers, SSR hydration, and decoding after updates in all three frameworks. `pnpm test:coverage` writes the Node.js coverage report to `coverage/lcov.info`.
+
+Package tests install the same tarball in six temporary projects and require registry access. Run `pnpm test:pack --browser` to also check SSR, hydration and updates with React 18 and Vue 3.2 in Chromium. Use `pnpm test:pack --keep` to retain the verified package in `artifacts/`.
 
 ## License
 

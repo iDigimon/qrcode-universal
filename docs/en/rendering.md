@@ -104,6 +104,8 @@ await pipeline(toPNGStream(qr, { size: 2048 }), createWriteStream('ticket.png'))
 
 `toPNGStream` returns an async generator. Validation runs on the first read. Consume all chunks in order to obtain one complete PNG. Breaking out of a `for await` loop cancels active compression. Discard partial output if iteration fails or stops early.
 
+Logo pixel arrays from other frames are accepted. `toPNG` captures the pixels when called. `toPNGStream` captures them on the first `next()` call. You can reuse the source array after the corresponding call returns, even while compression continues.
+
 <a name="section-5"></a>
 
 ## Canvas and device pixel ratio
@@ -146,17 +148,23 @@ SVG accepts a URL or decoded pixels in `logo.src`. A URL stays an external refer
 
 In a browser, serve `mark.svg` next to the page. `loadLogo` decodes it on a separate canvas. The default `crossOrigin` is `'anonymous'`. For authenticated requests, use `'use-credentials'` with a server that permits the request via CORS. Call `controller.abort()` to cancel a pending load. On an external SVG image, `logo.crossOrigin` sets the image attribute.
 
+Import `checkLogoPlacement(qr, options?)` and the `LogoPlacementOptions` type from `qrcode-universal`. This synchronous check validates the box and plate without fetching or decoding an image. It returns `void` on success and throws `QRError` with `INVALID_INPUT` for an invalid matrix, `INVALID_OPTION` for invalid geometry or `LOGO_OVERLAP` for a collision or an out-of-bounds placement.
+
 ```js
-import { encode, toPNG, toSVG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toPNG, toSVG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
+
+const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
+const placement = { width: 5, padding: 1, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 
 const controller = new AbortController()
 const src = await loadLogo('./mark.svg', {
   signal: controller.signal,
   crossOrigin: 'anonymous',
 })
-const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
-const logo = { src, width: 5, padding: 1, borderRadius: 1 }
+const logo = { ...placement, src }
+
 const png = await toPNG(qr, { size: 296, logo })
 const svg = toSVG(qr, { size: 296, logo, idPrefix: 'badge-42' })
 ```
@@ -182,13 +190,13 @@ The logo box uses **modules**. The source image is centered inside the box with 
 
 | Option | Default and limits |
 | --- | --- |
-| `width`, `height` | Positive integers. One dimension alone sets both. If omitted, each defaults to `2 * Math.ceil(qr.size / 20) - 1`. |
+| `width`, `height` | Positive integers. One dimension alone sets both. Explicit sizes never shrink. If both are omitted, the side defaults to `2 * Math.ceil(qr.size / 20) - 1`. In version 1 it defaults to 1 when `x` and `y` are omitted, `excavate` is true and `padding` is positive. |
 | `x`, `y` | Top-left corner relative to the symbol, excluding the margin. Centered by default. Fractional offsets are allowed. |
 | `excavate` | `true` paints an opaque plate in `light`, or white on a transparent background. `false` overlays the image directly and ignores padding. |
 | `padding` | Defaults to 1 on each edge. Nonnegative. The plate expands outward to whole module boundaries. |
 | `borderRadius` | Defaults to 0. Cannot be negative or exceed half the shorter side of the box. |
 
-The entire box and plate must stay within the symbol and avoid function modules, even light ones. A centered logo can clash with an alignment pattern, for example in version 7. Move, shrink or remove it. For branded codes, start with `ecl: 'H'` and scan the final image at the intended display or print size.
+The entire box and plate must stay within the symbol and avoid function modules, even light ones. In version 7 an alignment pattern blocks even a one-module centered logo. Move the logo or remove it. For branded codes, start with `ecl: 'H'` and scan the final image at the intended display or print size.
 
 <a name="section-8"></a>
 

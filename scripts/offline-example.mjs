@@ -14,11 +14,14 @@ const { outputFiles } = await build({
   plugins: [{
     name: 'inline-sample-logo',
     setup(build) {
-      build.onResolve({ filter: /^qrcode-universal\/browser$/ }, () => ({
+      build.onResolve({ filter: /^qrcode-universal\/browser$/, namespace: 'file' }, () => ({
         path: 'logo', namespace: 'offline',
       }))
       build.onLoad({ filter: /.*/, namespace: 'offline' }, () => ({
-        contents: `export async function loadLogo() {
+        resolveDir: process.cwd(),
+        contents: `import { loadLogo as loadImage } from 'qrcode-universal/browser'
+        export async function loadLogo(src, options) {
+          if (src !== './mark.svg') return loadImage(src, options)
           const img = document.querySelector('header img')
           await img.decode()
           const canvas = document.createElement('canvas')
@@ -33,7 +36,7 @@ const { outputFiles } = await build({
   }],
 })
 const page = html
-  .replaceAll('/mark.svg', 'data:image/svg+xml;base64,' + mark.toString('base64'))
+  .replaceAll('"/mark.svg"', '"data:image/svg+xml;base64,' + mark.toString('base64') + '"')
   .replace('<script src="/language.js"></script>', () => '<script>' + language + '</script>')
   .replace('<link rel="stylesheet" href="./style.css">', () => '<style>' + css + '</style>')
   .replace('<script type="module" src="./main.js"></script>', () =>

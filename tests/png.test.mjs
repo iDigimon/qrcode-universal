@@ -189,3 +189,24 @@ test('invalid options and unsafe logo placements reject through the asynchronous
   await assert.rejects(toPNG(encode(text, { version: 7 }), { logo: { src } }), { code: 'LOGO_OVERLAP' })
   await assert.rejects(toPNG(symbol, { logo: { src, x: 0 } }), { code: 'LOGO_OVERLAP' })
 })
+
+test('standalone PNG takes its logo pixels and dimensions at call time', async () => {
+  for (const compression of ['store', 'auto']) {
+    for (const [width, height] of [[1, 1], [101, 83]]) {
+      const data = new Uint8ClampedArray(width * height * 4)
+      for (let i = 0; i < width * height; i++) {
+        data.set([255, i % width, Math.floor(i / width), 255], 4 * i)
+      }
+      const src = { width, height, data }
+      const options = { size: 296, logo: { src, width: 3 } }
+      const reference = parse(await toPNG(symbol, { ...options, compression: 'store' }))
+      const file = toPNG(symbol, { ...options, compression })
+      data.fill(0)
+      src.height = 0
+      const { image } = parse(await file)
+      assert(image.data.equals(reference.image.data), 'logo pixels changed after toPNG returned')
+      assert.deepEqual(pixel(image, 148, 148), [255, width === 1 ? 0 : 52, height === 1 ? 0 : 43, 255])
+      assert.deepEqual(decode(image), [...Buffer.from(text)])
+    }
+  }
+})

@@ -63,7 +63,9 @@ try {
 | `encode?` | `EncodeOptions` | `version`, `ecl`, `mask`, `mode` |
 | `render?` | `PNGOptions` / `SVGOptions` | `png` → `PNGOptions` · `svg` → `SVGOptions` |
 
-`QRRequest`、`QRWorkerClient`、`QRWorkerScope` 型は Worker のエントリーから読み込みます。クライアントは待機中のバイト列を含むリクエストを複製します。所有権を移すのは新たに生成した PNG の出力バッファだけです。Worker からページの DOM は使えないため、PNG のロゴはページで `loadLogo` を呼び、ピクセルを渡します。
+`QRRequest`、`QRWorkerClient`、`QRWorkerScope` 型は Worker のエントリーから読み込みます。Worker からページの DOM は使えないため、PNG のロゴはページで `loadLogo` を呼び、ピクセルを渡します。
+
+`generate` は呼び出し時に入力バイト列とロゴのピクセルをコピーします。キューに入る場合や `SharedArrayBuffer` を使う場合でも、各ビューの範囲内のバイトだけをコピーします。呼び出し中は他のスレッドからの書き込みを止めてください。呼び出しから戻れば元の配列を再利用できます。所有権を移すのは新たに生成した PNG の出力バッファだけです。
 
 <a name="section-3"></a>
 

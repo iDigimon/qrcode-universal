@@ -104,6 +104,8 @@ await pipeline(toPNGStream(qr, { size: 2048 }), createWriteStream('ticket.png'))
 
 `toPNGStream` devuelve un generador asíncrono que valida los parámetros en la primera lectura. Lee todos los bloques en orden para obtener un único PNG completo. Si sales del bucle `for await` antes de terminar, se cancela la compresión en curso. Descarta los datos parciales si la iteración falla o se interrumpe.
 
+Puedes usar matrices de píxeles del logotipo creadas en otro iframe. `toPNG` lee los píxeles al invocarlo y `toPNGStream` en la primera llamada a `next()`. Cuando vuelve la llamada correspondiente, puedes reutilizar la matriz de origen sin esperar a que termine la compresión.
+
 <a name="section-5"></a>
 
 ## Canvas y relación de píxeles del dispositivo
@@ -146,17 +148,23 @@ SVG admite una URL o píxeles decodificados en `logo.src`. La URL se conserva co
 
 Para probar este ejemplo en el navegador, coloca `mark.svg` en el mismo directorio que la página. `loadLogo` decodifica la imagen en un Canvas independiente. El valor predeterminado de `crossOrigin` es `'anonymous'`. Para enviar credenciales, usa `'use-credentials'` y comprueba que el servidor permita la solicitud mediante CORS. Llama a `controller.abort()` para cancelar una carga pendiente. Si el SVG hace referencia a una imagen externa, `logo.crossOrigin` define el atributo correspondiente de la imagen.
 
+Importa `checkLogoPlacement(qr, options?)` y el tipo `LogoPlacementOptions` desde `qrcode-universal`. La función comprueba el recuadro y su fondo de forma síncrona sin descargar ni decodificar la imagen. Si todo es correcto, devuelve `void`. En caso de error, lanza un `QRError` con el código `INVALID_INPUT` si la matriz no es válida, `INVALID_OPTION` si la geometría no es válida o `LOGO_OVERLAP` si hay un solapamiento o se exceden los límites.
+
 ```js
-import { encode, toPNG, toSVG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toPNG, toSVG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
+
+const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
+const placement = { width: 5, padding: 1, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 
 const controller = new AbortController()
 const src = await loadLogo('./mark.svg', {
   signal: controller.signal,
   crossOrigin: 'anonymous',
 })
-const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
-const logo = { src, width: 5, padding: 1, borderRadius: 1 }
+const logo = { ...placement, src }
+
 const png = await toPNG(qr, { size: 296, logo })
 const svg = toSVG(qr, { size: 296, logo, idPrefix: 'badge-42' })
 ```
@@ -182,13 +190,13 @@ El recuadro del logotipo se mide en **módulos**. La imagen se centra en el recu
 
 | Opción | Valores predeterminados y límites |
 | --- | --- |
-| `width`, `height` | Enteros positivos. Si solo se define una dimensión, se aplica a ambos lados. Si se omiten las dos, cada lado mide `2 * Math.ceil(qr.size / 20) - 1`. |
+| `width`, `height` | Enteros positivos. Una dimensión fija ambos lados. Las dimensiones indicadas nunca se reducen. Si omites las dos, cada lado mide `2 * Math.ceil(qr.size / 20) - 1` por defecto. En la versión 1 mide 1 si omites `x` e `y`, activas el fondo y `padding` es mayor que 0. |
 | `x`, `y` | Posición de la esquina superior izquierda con respecto al código, sin contar el margen. El logotipo se centra de forma predeterminada. Se permiten desplazamientos fraccionarios. |
 | `excavate` | `true` dibuja un fondo opaco del color `light`, o blanco si el fondo del código es transparente. `false` superpone la imagen directamente e ignora el margen interno. |
 | `padding` | El margen interno predeterminado es de 1 por lado. Debe ser mayor o igual que 0. El fondo se amplía hacia afuera hasta los límites de los módulos. |
 | `borderRadius` | El radio predeterminado es 0. No puede ser negativo ni superar la mitad del lado más corto del recuadro. |
 
-El recuadro y su fondo deben quedar completamente dentro del código y evitar todos los módulos funcionales, incluso los claros. Un logotipo centrado puede solaparse con un patrón de alineación, por ejemplo en la versión 7. Desplázalo, reduce su tamaño o quítalo. Para un código con logotipo, empieza con `ecl: 'H'` y prueba a escanear la imagen al tamaño real de visualización o impresión.
+El recuadro y su fondo deben quedar completamente dentro del código y evitar todos los módulos funcionales, incluso los claros. En la versión 7, hasta un logotipo centrado de un solo módulo se solapa con un patrón de alineación. Desplázalo o quítalo. Para un código con logotipo, empieza con `ecl: 'H'` y prueba a escanear la imagen al tamaño real de visualización o impresión.
 
 <a name="section-8"></a>
 

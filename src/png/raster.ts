@@ -4,7 +4,7 @@ import { forEachDarkRun } from '../internal/runs.js'
 import type { QRMatrix } from '../types.js'
 import type { Raster } from './encode.js'
 
-export function raster(qr: QRMatrix, box: Layout): Raster {
+export function raster(qr: QRMatrix, box: Layout, snapshotLogo: boolean): Raster {
   const { size, scale, origin, dark, light, gradient, logo } = box
   const transparent = light === 'transparent'
   const bg = transparent ? [0, 0, 0] : rgb(light)
@@ -46,7 +46,7 @@ export function raster(qr: QRMatrix, box: Layout): Raster {
   const start = gradient ? rgb(gradient.startColor) : fg
   const end = gradient ? rgb(gradient.endColor) : fg
   const radial = gradient?.type === 'radial'
-  const drawLogo = logoPainter(box)
+  const drawLogo = logoPainter(box, snapshotLogo)
   const channels = transparent ? 4 : 3
   const span = qr.size * scale
   const background = new Uint8Array(size * channels)

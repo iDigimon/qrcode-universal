@@ -41,14 +41,16 @@ const png = await toPNG(qr, { size: 592 })
 
 `/advanced` 模組匯出 `encodeOptimized(text, options?)`、`encodeKanji(text, options?)` 和 `AdvancedOptions = Omit<EncodeOptions, 'mode'>`。這兩個函式只接受字串，選項中不能有 `mode` 屬性，即使是 `mode: 'auto'` 也會引發錯誤。
 
+`encodeOptimized` 使用匯出的 `OptimizeOptions` 型別，繼承 `AdvancedOptions` 並新增 `kanji?: boolean`，預設為 `true`。
+
 ```ts
 import { encode, type EncodeOptions, type Input, type QRMatrix } from 'qrcode-universal/core'
-import { encodeOptimized, type AdvancedOptions } from 'qrcode-universal/advanced'
+import { encodeOptimized, type OptimizeOptions } from 'qrcode-universal/advanced'
 
 const value: Input = '00042'
 const options: EncodeOptions = { ecl: 'M', mode: 'numeric', mask: 'auto' }
 const qr: QRMatrix = encode(value, options)
-const advanced: AdvancedOptions = { ecl: 'M', version: 1 }
+const advanced: OptimizeOptions = { ecl: 'M', version: 1 }
 const compact: QRMatrix = encodeOptimized('01234567890x01234567890', advanced)
 ```
 
@@ -156,9 +158,12 @@ const plain = encode(text)
 const compact = encodeOptimized(text)
 console.log(plain.mode, plain.version) // byte 2
 console.log(compact.mode, compact.version) // mixed 1
+console.log(encodeOptimized('東京①～', { kanji: false }).mode) // byte
 ```
 
 小寫字母 `x` 會讓一般編碼器將整筆輸入編成單一位元組區段。將兩串數字各編成一段，中間只留一個位元組，總共只要 122 位元，版本 1-M 就能容納。資料區段超過一個時，`mode` 為 `'mixed'`。只有一個區段時，則會傳回實際使用的模式。ECI 26 只會在第一個含非 ASCII 文字的位元組區段之前寫入一次。
+
+不同的掃描器對部分 Shift_JIS 字元的解讀可能不同。`encodeOptimized` 預設以 UTF-8 編碼 `①` 等擴充字元和 `～` 等對應方式不一的符號。傳入 `kanji: false` 可完全停用 Kanji 區段，同時保留數字和英數字區段的最佳化。使用 UTF-8 可能需要更高的 QR Code 版本。
 
 <a name="section-7"></a>
 
@@ -174,6 +179,8 @@ console.log(qr.mode, qr.version) // kanji 1
 ```
 
 若輸入包含多種文字，或執行環境不支援 Shift_JIS，請使用 `encodeOptimized`。它會略過無法使用的 Kanji 候選區段，仍可將 Unicode 文字編碼為 UTF-8。
+
+`encodeKanji` 會使用執行環境提供的完整對應表。如果文字包含擴充字元或對應方式不一的符號，請在目標掃描器上核對解碼結果。
 
 <a name="section-8"></a>
 

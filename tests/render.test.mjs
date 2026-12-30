@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { runInNewContext } from 'node:vm'
 import { createCanvas, Path2D } from '@napi-rs/canvas'
 import { Resvg } from '@resvg/resvg-js'
 import jsQR from 'jsqr'
@@ -56,6 +57,19 @@ test('integer layouts agree at every pixel, including odd remainder, color and D
   assert.equal(getSVGParts(qr, {size:4096}).size, 4096)
   paint({ light: 'transparent' })
   assert.equal(canvas.getContext('2d').getImageData(1, 1, 1, 1).data[3], 0)
+})
+
+test('the padded default logo on version 1 scans in all three outputs', async () => {
+  const matrix = encode('A', { version: 1, ecl: 'H' })
+  const options = { size: 232, logo: { src: logo.src } }
+  const svg = new Resvg(toSVG(matrix, options)).render()
+  const png = PNG.sync.read(Buffer.from(await toPNG(matrix, options)))
+  const surface = createCanvas(1, 1)
+  drawCanvas(surface, matrix, options)
+  const image = surface.getContext('2d').getImageData(0, 0, 232, 232)
+  for (const pixels of [svg.pixels, png.data, image.data]) {
+    assert.equal(jsQR(new Uint8ClampedArray(pixels), 232, 232)?.data, 'A')
+  }
 })
 
 for (const type of ['linear', 'radial']) {
@@ -142,4 +156,54 @@ test('Path2D caches a single entry, rebuilds changed geometry and falls back cle
   assert.deepEqual(paint({path2D: () => { throw new TypeError('incompatible') }}), expected)
   assert.deepEqual(paint({path2D: () => ({ rect() {} })}), expected)
   assert.throws(() => paint({path2D: () => { throw new Error('oops') }}), /oops/)
+})
+
+test('PNG and Canvas logos have the expected half-open pixel bounds on both axes', async () => {
+  const matrix = encode('demo', { version: 2, ecl: 'H' })
+  for (const [size, width, height, x, y, left, top, w, h] of [
+    // Scale 7, origin 40. Both edges fall exactly at physical pixel centers.
+    [256, 100, 100, undefined, undefined, 113, 113, 28, 28],
+    [264, 200, 100, 10.25, 10.75, 114, 126, 32, 16],
+    [198, 100, 200, 11, 10.5, 96, 87, 12, 24],
+  ]) {
+    const data = Buffer.alloc(4 * width * height, Buffer.from([255, 0, 0, 255]))
+    const options = { size, logo: { src: { width, height, data }, width: 4, x, y, excavate: false } }
+    const png = PNG.sync.read(Buffer.from(await toPNG(matrix, options))).data
+    drawCanvas(canvas, matrix, options)
+    const bitmap = canvas.getContext('2d').getImageData(0, 0, size, size).data
+    for (const pixels of [png, bitmap]) {
+      let count = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] !== 255 || pixels[i + 1] !== 0) continue
+        const col = i / 4 % size, row = Math.floor(i / 4 / size)
+        assert(col >= left && col < left + w && row >= top && row < top + h, 'unexpected logo pixel')
+        count++
+      }
+      assert.equal(count, w * h)
+      assert.equal(jsQR(new Uint8ClampedArray(pixels), size, size)?.data, 'demo')
+    }
+  }
+})
+
+test('all renderers accept cross-realm RGBA byte views and reject other view types', async () => {
+  for (const kind of ['Uint8Array', 'Uint8ClampedArray']) {
+    const data = runInNewContext(kind + '.of(255, 0, 0, 255)')
+    const style = { size: 296, logo: { src: { width: 1, height: 1, data }, width: 3 } }
+    const png = PNG.sync.read(Buffer.from(await toPNG(qr, style))).data
+    for (const pixels of [raster(style), paint(style), png]) {
+      read(pixels, 296)
+      const center = (296 * 148 + 148) * 4
+      assert.deepEqual([...pixels.subarray(center, center + 4)], [255, 0, 0, 255])
+    }
+  }
+  const wrong = runInNewContext('new Uint16Array(4)')
+  Object.defineProperty(wrong, Symbol.toStringTag, { value: 'Uint8Array' })
+  assert.throws(() => encode(wrong), hasCode('INVALID_INPUT'))
+  const empty = Object.defineProperty(new Uint8Array(), 'length', { value: 4 })
+  for (const data of [wrong, empty, new Int8Array(4), new DataView(new ArrayBuffer(4))]) {
+    const style = { logo: { src: { width: 1, height: 1, data } } }
+    assert.throws(() => raster(style), hasCode('INVALID_OPTION'))
+    assert.throws(() => paint(style), hasCode('INVALID_OPTION'))
+    await assert.rejects(toPNG(qr, style), hasCode('INVALID_OPTION'))
+  }
 })

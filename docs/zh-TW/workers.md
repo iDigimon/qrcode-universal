@@ -63,7 +63,9 @@ try {
 | `encode?` | `EncodeOptions` | `version`, `ecl`, `mask`, `mode` |
 | `render?` | `PNGOptions` / `SVGOptions` | `png` → `PNGOptions` · `svg` → `SVGOptions` |
 
-請從 Worker 入口匯入 `QRRequest`、`QRWorkerClient` 與 `QRWorkerScope` 型別。用戶端會複製請求，包含排隊時傳入的位元組檢視。只有新產生的 PNG 輸出緩衝區會轉移擁有權。PNG 需要標誌時，請在頁面呼叫 `loadLogo` 並傳入像素資料。Worker 無法使用頁面的 DOM。
+請從 Worker 入口匯入 `QRRequest`、`QRWorkerClient` 與 `QRWorkerScope` 型別。PNG 需要標誌時，請在頁面呼叫 `loadLogo` 並傳入像素資料。Worker 無法使用頁面的 DOM。
+
+`generate` 會在呼叫時複製輸入位元組和標誌像素。即使工作正在排隊，或檢視使用 `SharedArrayBuffer`，也只複製各檢視範圍內的位元組。呼叫期間請暫停其他執行緒的寫入作業，呼叫傳回後即可重複使用原陣列。只有新產生的 PNG 輸出緩衝區會轉移擁有權。
 
 <a name="section-3"></a>
 

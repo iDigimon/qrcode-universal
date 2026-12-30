@@ -98,3 +98,19 @@ test('invalid options reject before the first byte and compression failures term
     globalThis.CompressionStream = Native
   }
 })
+
+test('streamed PNG takes one logo snapshot on first read, before yielding the header', async () => {
+  for (const compression of ['auto', 'store']) {
+    const data = Buffer.alloc(20).subarray(7, 11)
+    const src = { width: 1, height: 1, data }
+    const options = { size: 296, logo: { src, width: 5 }, compression }
+    const stream = toPNGStream(symbol, options)
+    data.set([255, 0, 0, 255])
+    const expected = PNG.sync.read(Buffer.from(await toPNG(symbol, options)))
+    const chunks = [(await stream.next()).value]
+    data.set([0, 0, 255, 255])
+    src.width = 0
+    for await (const part of stream) chunks.push(part)
+    assert(PNG.sync.read(Buffer.concat(chunks)).data.equals(expected.data), 'logo pixels changed after the first read')
+  }
+})

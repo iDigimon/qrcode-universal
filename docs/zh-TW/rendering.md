@@ -104,6 +104,8 @@ await pipeline(toPNGStream(qr, { size: 2048 }), createWriteStream('ticket.png'))
 
 `toPNGStream` 回傳非同步產生器，首次讀取時驗證參數。依序讀取所有區塊才能取得一張完整的 PNG。提前離開 `for await` 迴圈會取消進行中的壓縮。迭代失敗或提前結束時，應捨棄已輸出的不完整資料。
 
+可以傳入其他 iframe 建立的標誌像素陣列。`toPNG` 在呼叫時讀取像素，`toPNGStream` 在首次呼叫 `next()` 時讀取。對應的呼叫傳回後即可重複使用原陣列，無須等待壓縮完成。
+
 <a name="section-5"></a>
 
 ## Canvas 與裝置像素比
@@ -146,17 +148,23 @@ SVG 的 `logo.src` 接受網址或已解碼的像素。網址會保留為外部�
 
 在瀏覽器中，將 `mark.svg` 部署到與頁面相同的目錄。`loadLogo` 在獨立畫布上解碼圖片。`crossOrigin` 預設為 `'anonymous'`。若需要附上驗證資訊，請使用 `'use-credentials'`，並確認伺服器透過 CORS 允許該請求。呼叫 `controller.abort()` 可取消進行中的載入作業。SVG 參照外部圖片時，`logo.crossOrigin` 會設定圖片元素的對應屬性。
 
+請從 `qrcode-universal` 匯入 `checkLogoPlacement(qr, options?)` 和 `LogoPlacementOptions` 型別。此函式會同步檢查配置框與底板，不需下載或解碼圖片。檢查通過時回傳 `void`，失敗時拋出 `QRError`。矩陣無效時錯誤碼為 `INVALID_INPUT`，配置參數無效時為 `INVALID_OPTION`，與功能模組重疊或超出邊界時為 `LOGO_OVERLAP`。
+
 ```js
-import { encode, toPNG, toSVG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toPNG, toSVG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
+
+const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
+const placement = { width: 5, padding: 1, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 
 const controller = new AbortController()
 const src = await loadLogo('./mark.svg', {
   signal: controller.signal,
   crossOrigin: 'anonymous',
 })
-const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
-const logo = { src, width: 5, padding: 1, borderRadius: 1 }
+const logo = { ...placement, src }
+
 const png = await toPNG(qr, { size: 296, logo })
 const svg = toSVG(qr, { size: 296, logo, idPrefix: 'badge-42' })
 ```
@@ -182,13 +190,13 @@ const svg = toSVG(qr, { size: 296, logo: { src, width: 4, height: 2 } })
 
 | 選項 | 預設值與限制 |
 | --- | --- |
-| `width`, `height` | 須為正整數。只指定一邊時，另一邊採用相同值。兩者均省略時，預設邊長為 `2 * Math.ceil(qr.size / 20) - 1`。 |
+| `width`, `height` | 須為正整數。只指定一邊時，另一邊採用相同值。指定的尺寸不會自動縮小。兩者均省略時，預設邊長為 `2 * Math.ceil(qr.size / 20) - 1`。版本 1 中，若省略 `x` 和 `y`、啟用底板且 `padding` 大於 0，預設邊長為 1。 |
 | `x`, `y` | 相對於 QR Code 左上角的位置，不計靜區。預設置中，允許小數偏移。 |
 | `excavate` | `true` 使用 `light` 繪製不透明底板，背景透明時底板為白色。`false` 直接疊加圖片，忽略留白。 |
 | `padding` | 每側預設為 1，不能為負數。底板向外擴展到整數模組邊界。 |
 | `borderRadius` | 預設為 0，不能為負數或超過配置框短邊的一半。 |
 
-配置框與底板必須完全位於 QR Code 內，並避開所有功能模組，包括淺色模組。置中的標誌可能碰到校正圖案，例如在版本 7 中。請移動、縮小或移除標誌。使用品牌標誌時，建議先設定 `ecl: 'H'`，再依實際顯示或列印尺寸掃描驗證。
+配置框與底板必須完全位於 QR Code 內，並避開所有功能模組，包括淺色模組。版本 7 的中央有校正圖案，即使標誌只有一個模組，置中時也會重疊。請移動或移除標誌。使用品牌標誌時，建議先設定 `ecl: 'H'`，再依實際顯示或列印尺寸掃描驗證。
 
 <a name="section-8"></a>
 

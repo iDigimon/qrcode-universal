@@ -1,4 +1,5 @@
 import { encode } from './core/index.js'
+import { byteViewKind, byteViewLength } from './internal/bytes.js'
 import { toPNG } from './render/png.js'
 import { toSVG } from './render/svg.js'
 import {
@@ -43,6 +44,48 @@ export function installQRWorker(scope: QRWorkerScope): () => void {
   }
   scope.addEventListener('message', handle)
   return () => scope.removeEventListener('message', handle)
+}
+
+// Read the real storage even if a typed array shadows buffer or byteLength.
+const getBuffer = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'buffer')!.get!
+const getBufferLength = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')!.get!
+
+function needsCopy(view: Uint8Array | Uint8ClampedArray): boolean {
+  const buffer = getBuffer.call(view)
+  return !(buffer instanceof ArrayBuffer) || byteViewLength(view) !== getBufferLength.call(buffer)
+}
+
+// Capture nested getters once. Preserve malformed options for renderer validation
+// instead of turning arrays into valid option objects with a spread.
+function snapshotRender(render: QRRequest['render']) {
+  if (!render || typeof render !== 'object' || Array.isArray(render) || !('logo' in render)) return render
+  const options = { ...render }
+  const { logo } = options
+  if (!logo || typeof logo !== 'object' || Array.isArray(logo)) return options
+  options.logo = { ...logo }
+  const { src } = options.logo
+  if (src && typeof src === 'object') {
+    const { width, height, data } = src
+    const kind = byteViewKind(data)
+    const pixels = !kind || !needsCopy(data) ? data
+      : kind === 'Uint8Array' ? new Uint8Array(data) : new Uint8ClampedArray(data)
+    options.logo.src = { width, height, data: pixels }
+  }
+  return options
+}
+
+// Structured cloning shares SharedArrayBuffer storage and copies the entire
+// backing store of subviews. Give both cases an ordinary exact-sized buffer.
+function snapshot(request: QRRequest, id: number, queued: boolean): Request {
+  const copy = { ...request, id }
+  const { value, render } = copy
+  if (typeof value !== 'string' && byteViewKind(value) === 'Uint8Array' && needsCopy(value)) {
+    copy.value = new Uint8Array(value)
+  }
+  if (render) copy.render = snapshotRender(render)
+  // A free slot calls postMessage synchronously. Only waiting jobs need to
+  // snapshot the other options and ordinary full-length views here.
+  return queued ? structuredClone(copy) : copy
 }
 
 interface Job {
@@ -149,10 +192,7 @@ export function createQRWorker(
         // Keep the slot occupied until a running synchronous encode replies.
         reject(signal!.reason)
       }
-      // postMessage snapshots immediately for a free slot. A queued request
-      // also needs its own copy before the caller reuses any mutable input.
-      const snapshot = busy.size === concurrency ? structuredClone(request) : request
-      const job: Job = { request: { ...snapshot, id: nextId++ }, resolve, reject,
+      const job: Job = { request: snapshot(request, nextId++, busy.size === concurrency), resolve, reject,
         cleanup: () => signal?.removeEventListener('abort', abort) }
       signal?.addEventListener('abort', abort, { once: true })
       pending.push(job)

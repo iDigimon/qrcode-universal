@@ -27,7 +27,7 @@ export interface QRMatrix {
   readonly ecl: Ecl
   readonly mask: Mask
   readonly mode: Mode | 'kanji' | 'mixed'
-  get(x: number, y: number): boolean
+  readonly get: (x: number, y: number) => boolean
 }
 
 export interface Gradient {
@@ -40,8 +40,7 @@ export interface LogoPixels {
   height: number
   data: Uint8Array | Uint8ClampedArray  // Tightly packed RGBA8 rows with straight alpha.
 }
-export interface LogoOptions<Source = LogoPixels> {
-  src: Source
+export interface LogoPlacementOptions {
   width?: number     // Size, position, padding and corner radius are measured in modules.
   height?: number
   x?: number
@@ -49,6 +48,9 @@ export interface LogoOptions<Source = LogoPixels> {
   excavate?: boolean
   padding?: number
   borderRadius?: number
+}
+export interface LogoOptions<Source = LogoPixels> extends LogoPlacementOptions {
+  src: Source
   crossOrigin?: 'anonymous' | 'use-credentials'
 }
 export interface RenderOptions<Source = LogoPixels> {

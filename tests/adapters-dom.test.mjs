@@ -2,6 +2,9 @@ import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { JSDOM } from 'jsdom'
+import { createCanvas } from '@napi-rs/canvas'
+import { Resvg } from '@resvg/resvg-js'
+import jsQR from 'jsqr'
 import { encode } from 'qrcode-universal'
 
 const { window } = new JSDOM('<main></main>', { url: 'https://example.org/' })
@@ -24,9 +27,9 @@ const alias = registerHooks({
 const v2 = await import('qrcode-universal/vue2')
 const { createRenderer } = await import('vue-server-renderer')
 alias.deregister()
-const { act, createElement, StrictMode } = await import('react')
+const { act, createElement, StrictMode, useState } = await import('react')
 const { renderToString: reactSSR } = await import('react-dom/server')
-const { hydrateRoot } = await import('react-dom/client')
+const { createRoot, hydrateRoot } = await import('react-dom/client')
 const react = await import('qrcode-universal/react')
 
 const images = []
@@ -114,7 +117,8 @@ const gradient = { type: 'linear', startColor: '#220000', endColor: '#001155' }
 
 for (const [name, mount] of Object.entries(clients)) {
   async function hydrate(t, type, props) {
-    const host = document.querySelector('main')
+    const host = document.createElement('div')
+    document.querySelector('main').replaceChildren(host)
     const warnings = []
     const errors = []
     t.mock.method(console, 'warn', (...args) => warnings.push(args[0]))
@@ -136,6 +140,13 @@ for (const [name, mount] of Object.entries(clients)) {
     assert.equal(host.querySelectorAll('image, clipPath').length, 0)
     assert.equal(host.querySelectorAll('rect').length, 1)
     assert.equal(path(), before)
+    // A hidden logo must not block a valid symbol whose center is reserved.
+    await update({ ...props, value: 'ticket-B', version: 7, dark: '#123456', gradient: undefined })
+    assert.equal(host.querySelector('image, clipPath, rect[transform]'), null)
+    assert.equal(host.querySelector('path').getAttribute('stroke'), '#123456')
+    const rendered = new Resvg(host.querySelector('svg').outerHTML).render()
+    assert.equal(jsQR(new Uint8ClampedArray(rendered.pixels), rendered.width, rendered.height)?.data, 'ticket-B')
+    assert.deepEqual(errors, ['LOGO_LOAD_FAILED'])
     await update({ ...props, logo: { ...logo, src: '/next.png' } })
     assert.equal(host.querySelector('image').getAttribute('href'), '/next.png')
     await update({ value: encode('next'), dark: '#113355' })
@@ -144,6 +155,85 @@ for (const [name, mount] of Object.entries(clients)) {
     assert.deepEqual(warnings, [])
     await unmount()
   })
+
+  test(name + ' ignores errors from a replaced SVG logo', async t => {
+    const props = { value, logo, idPrefix: 'ticket' }
+    const { host, errors, update, unmount, flush } = await hydrate(t, 'QRCodeSVG', props)
+    const oldImage = host.querySelector('image')
+    await update({ ...props, logo: { ...logo, crossOrigin: 'anonymous' } })
+    const nextImage = host.querySelector('image')
+    assert.notEqual(nextImage, oldImage)
+    await flush(() => oldImage.dispatchEvent(new window.Event('error')))
+    assert.deepEqual(errors, [])
+    assert.equal(host.querySelector('image'), nextImage)
+    // The current image can fail while its host is detached, e.g. in a cached view.
+    host.remove()
+    await flush(() => nextImage.dispatchEvent(new window.Event('error')))
+    document.querySelector('main').appendChild(host)
+    assert.deepEqual(errors, ['LOGO_LOAD_FAILED'])
+    assert.equal(host.querySelector('image, clipPath, rect[transform]'), null)
+    await unmount()
+  })
+
+  if (name !== 'react') {
+    test(name + ' keeps a rejected payload absent through style changes', async t => {
+      const { host, errors, update, unmount } = await hydrate(t, 'QRCodeSVG', { value })
+      function read() {
+        const svg = host.querySelector('svg')
+        if (!svg) return
+        const { width, height, pixels } = new Resvg(svg.outerHTML).render()
+        return jsQR(new Uint8ClampedArray(pixels), width, height)?.data
+      }
+      assert.equal(read(), value)
+      await update({ value: '' })
+      assert.deepEqual(errors, ['INVALID_INPUT'])
+      assert.equal(host.querySelector('svg'), null)
+      await update({ value: '', dark: '#123456', label: 'Invalid' })
+      assert.equal(host.querySelector('svg'), null)
+      await update({ value: 'ticket-B' })
+      assert.equal(read(), 'ticket-B')
+      await unmount()
+    })
+
+    test(name + ' removes an invalid preview even if no canvas has painted', async t => {
+      const props = { value, ssr: 'svg', size: 2100 }
+      const { host, errors, update, unmount } = await hydrate(t, 'QRCodeCanvas', props)
+      assert.ok(host.querySelector('svg'))
+      await update({ ...props, value: '' })
+      await Promise.resolve()
+      assert.equal(host.querySelector('svg, canvas'), null)
+      assert.deepEqual(errors, ['INVALID_SIZE', 'INVALID_INPUT'])
+      await update({ ...props, size: 256 })
+      await Promise.resolve()
+      assert.equal(host.querySelector('svg'), null)
+      assert.equal(host.querySelector('canvas').hidden, false)
+      await unmount()
+    })
+
+    test(name + ' retires a preview after recovery from a failed first paint', async t => {
+      const props = { value, ssr: 'svg', size: 2100 }
+      const { host, errors, update, unmount, serverNode: canvas } = await hydrate(t, 'QRCodeCanvas', props)
+      assert.deepEqual(errors, ['INVALID_SIZE']) // DPR 2 exceeds the backing store limit.
+      assert.ok(host.querySelector('svg'))
+      assert.equal(canvas.hidden, true)
+      const surface = createCanvas(512, 512)
+      canvas.getContext = () => surface.getContext('2d')
+      for (const next of ['ticket-B', 'ticket-C']) {
+        await update({ ...props, value: next, size: 256 })
+        await Promise.resolve()
+        assert.equal(host.querySelector('svg'), null)
+        assert.equal(canvas.hidden, false)
+        assert.equal(canvas.width, 512)
+        const { data } = surface.getContext('2d').getImageData(0, 0, 512, 512)
+        assert.equal(jsQR(data, 512, 512)?.data, next)
+        await update({ ...props, value: '', size: 256 })
+        assert.equal(errors.at(-1), 'INVALID_INPUT')
+        assert.equal(canvas.width, 0)
+        assert.equal(host.querySelector('svg'), null)
+      }
+      await unmount()
+    })
+  }
 
   for (const ssr of ['placeholder', 'svg']) {
     test(name + ' hydrates ' + ssr + ', reuses the path and redraws on changes', async t => {
@@ -189,6 +279,61 @@ for (const [name, mount] of Object.entries(clients)) {
     })
   }
 
+  test(name + ' shares a pending or failed logo across equivalent frames', async t => {
+    const props = { value, logo, ecl: 'H' }
+    const { errors, serverNode: canvas, update, unmount, flush } = await hydrate(t, 'QRCodeCanvas', props)
+    const first = images.at(-1)
+    const count = images.length
+    await update({ ...props, value: value + 'B', logo: { ...logo }, dark: '#123456' })
+    assert.equal(images.length, count)
+    assert.ok(!first.cancelled)
+    await flush(first.onload)
+    assert.equal(canvas.context.fillStyle, '#123456')
+    assert.equal(canvas.context.logos, 1)
+    const changed = { ...logo, src: '/bad.png' }
+    await update({ ...props, logo: changed })
+    await flush(images.at(-1).onerror)
+    await update({ ...props, dark: '#123456', logo: { ...changed } })
+    assert.equal(images.length, count + 1)
+    assert.deepEqual(errors, ['LOGO_LOAD_FAILED'])
+    await update({ ...props, logo: { ...changed, crossOrigin: 'use-credentials' } })
+    assert.equal(images.length, count + 2)
+    await flush(images.at(-1).onload)
+    assert.equal(canvas.context.logos, 2)
+    await unmount()
+  })
+
+  for (const cached of [false, true]) {
+    const stage = cached ? 'cached redraw' : 'first draw'
+    test(name + ' keeps the code visible after a logo fails on ' + stage, async t => {
+      const props = { value, logo, ecl: 'H', pixelRatio: 1 }
+      const { errors, serverNode: canvas, update, unmount, flush } = await hydrate(t, 'QRCodeCanvas', props)
+      const request = images.at(-1)
+      const count = images.length
+      if (cached) {
+        await flush(request.onload)
+        assert.equal(canvas.context.logos, 1)
+      }
+      // The decoder uses a different canvas. Only the target lacks pixel writes.
+      canvas.context.putImageData = undefined
+      if (cached) await update({ ...props, dark: '#113355' })
+      else await flush(request.onload)
+      assert.deepEqual(errors, ['CANVAS_UNAVAILABLE'])
+      assert.equal(canvas.width, 256)
+      await update({ ...props, dark: '#123456' })
+      assert.equal(canvas.context.fillStyle, '#123456')
+      assert.equal(canvas.width, 256)
+      const surface = createCanvas(256, 256)
+      canvas.getContext = () => surface.getContext('2d')
+      await update({ ...props, value: 'ticket-B', version: 7 })
+      const { data } = surface.getContext('2d').getImageData(0, 0, 256, 256)
+      assert.equal(jsQR(data, 256, 256)?.data, 'ticket-B')
+      assert.deepEqual(errors, ['CANVAS_UNAVAILABLE'])
+      assert.equal(images.length, count)
+      await unmount()
+    })
+  }
+
   test(name + ' cancels superseded and unmounted logo requests and draws only successful images', async t => {
     const props = { value, logo, ecl: 'H', path2D: () => ({ rect() {} }) }
     const { errors, serverNode: canvas, update, unmount, flush } = await hydrate(t, 'QRCodeCanvas', props)
@@ -214,3 +359,29 @@ for (const [name, mount] of Object.entries(clients)) {
     assert.deepEqual(errors, ['LOGO_LOAD_FAILED'])
   })
 }
+
+test('React Canvas notifies the latest inline handler without restarting a failed load', async () => {
+  const reports = []
+  function Ticket({ label }) {
+    const [, setError] = useState()
+    return createElement(react.QRCodeCanvas, {
+      value, label, logo,
+      onLogoError(error) {
+        reports.push([label, error.code])
+        setError(error)
+      },
+    })
+  }
+  const root = createRoot(document.querySelector('main'))
+  try {
+    const count = images.length
+    for (const label of ['original', 'updated']) {
+      await act(() => root.render(createElement(Ticket, { label })))
+    }
+    await act(async () => images.at(-1).onerror())
+    assert.equal(images.length, count + 1)
+    assert.deepEqual(reports, [['updated', 'LOGO_LOAD_FAILED']])
+  } finally {
+    await act(() => root.unmount())
+  }
+})

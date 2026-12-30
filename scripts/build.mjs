@@ -1,5 +1,6 @@
 // Emit one module graph per runtime format. The public entries are thin facades,
 // so index, core, renderers and adapters share the same encoder and QRError.
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
@@ -13,6 +14,22 @@ const entries = {
   canvas: 'render/canvas', browser: 'browser', worker: 'worker', advanced: 'advanced', vue2: 'adapters/vue2/index',
   vue3: 'adapters/vue3/index', react: 'adapters/react/index',
 }
+
+// Check the manifest before clearing the last successful build. Both Vue names
+// must resolve to the same implementation and declaration files in each format.
+const expected = {}
+for (const entry of Object.keys(entries)) {
+  const path = './dist/' + entry
+  expected[entry === 'index' ? '.' : './' + entry] = {
+    import: { types: path + '.d.mts', default: path + '.mjs' },
+    require: { types: path + '.d.cts', default: path + '.cjs' },
+  }
+}
+expected['./vue'] = expected['./vue3']
+assert.deepEqual(pkg.exports, expected, 'Public exports must match the build entries and Vue alias')
+assert.equal(pkg.main, pkg.exports['.'].require.default)
+assert.equal(pkg.module, pkg.exports['.'].import.default)
+assert.equal(pkg.types, pkg.exports['.'].import.types)
 
 await rm('dist', { recursive: true, force: true })
 // Only coverage builds need source maps. Keep them out of the npm tarball.

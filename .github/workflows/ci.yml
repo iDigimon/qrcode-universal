@@ -9,6 +9,10 @@ on:
         default: false
   workflow_call:
     inputs:
+      run-browser-tests:
+        description: Run the full browser and hydration suites
+        type: boolean
+        default: false
       upload-package:
         description: Collect source coverage and save the tested release tarball
         type: boolean
@@ -16,7 +20,7 @@ on:
   push:
     tags: ['**']
   pull_request:
-    types: [closed]
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: read
@@ -26,7 +30,31 @@ env:
   TEST_SHA: ${{ github.event_name == 'pull_request' && !github.event.pull_request.merged && github.event.pull_request.head.sha || github.sha }}
 
 jobs:
+  preview:
+    name: Pull request checks
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: node --test tests/adapters-*.test.mjs
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/browser-test.mjs chromium
+      - run: node scripts/hydration-test.mjs chromium
+
   node:
+    if: github.event_name != 'pull_request' || github.event.action == 'closed'
     name: Node.js ${{ matrix.node }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -77,7 +105,7 @@ jobs:
 
   browser:
     name: Chromium, Firefox and WebKit
-    if: github.event_name == 'workflow_dispatch' && inputs.run-browser-tests
+    if: inputs.run-browser-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -98,6 +126,7 @@ jobs:
         run: pnpm test:browser
 
   package:
+    if: github.event_name != 'pull_request' || github.event.action == 'closed'
     name: TypeScript and package consumers (Node.js 16.0.0 and latest LTS)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -125,8 +154,11 @@ jobs:
       - name: Run the Node.js suite with TypeScript source coverage
         if: inputs.upload-package
         run: pnpm test:coverage
+      - name: Install Chromium for additional peer hydration tests
+        if: inputs.run-browser-tests
+        run: pnpm exec playwright install --with-deps chromium
       - name: Test the tarball with plain JS, Vue 2, Vue 3, React 18 and React 19
-        run: pnpm test:pack --keep
+        run: pnpm test:pack --keep ${{ inputs.run-browser-tests && '--browser' || '' }}
       - name: Save the LCOV report for the release
         if: inputs.upload-package
         uses: actions/upload-artifact@v7

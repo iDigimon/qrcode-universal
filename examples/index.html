@@ -20,7 +20,7 @@
   <main>
     <section>
       <h1 data-i18n="heading">Create a QR code</h1>
-      <p data-i18n="intro">Preview changes as you type. Your data stays in this browser.</p>
+      <p data-i18n="intro">Preview changes as you type. Your QR content stays in this browser.</p>
       <form id="controls">
         <label for="content" data-i18n="content">URL or text</label>
         <textarea id="content" rows="3" maxlength="7089" spellcheck="false">https://example.org/</textarea>
@@ -44,24 +44,59 @@
           <label class="swatch"><input type="color" id="start" value="#183c34" data-label="start"><output></output></label>
           <label class="swatch"><input type="color" id="end" value="#23598b" data-label="end"><output></output></label>
         </div>
-        <label class="toggle"><input type="checkbox" id="logo" checked><span data-i18n="logo">Add a logo in the center</span></label>
+        <label class="toggle"><input type="checkbox" id="logo" aria-controls="logoSettings" checked><span data-i18n="logo">Add a logo in the center</span></label>
+        <fieldset id="logoSettings">
+          <legend data-i18n="logoSettings">Logo settings</legend>
+          <label for="logoSource" data-i18n="logoSource">Image URL</label>
+          <input id="logoSource" class="field" type="text" required inputmode="url" value="./mark.svg" spellcheck="false"
+            autocapitalize="off" autocomplete="off" aria-describedby="logoSourceHint">
+          <p id="logoSourceHint" data-i18n="logoSourceHint">Use a relative path or an HTTPS URL. External images must allow CORS.</p>
+          <div class="row">
+            <label><span data-i18n="logoWidth">Width</span>
+              <input class="field" type="number" id="logoWidth" min="1" required aria-describedby="logoUnits">
+            </label>
+            <label><span data-i18n="logoHeight">Height</span>
+              <input class="field" type="number" id="logoHeight" min="1" required aria-describedby="logoUnits">
+            </label>
+          </div>
+          <div class="row">
+            <label><span data-i18n="logoRadius">Corner radius</span>
+              <input class="field" type="number" id="logoRadius" min="0" step="any" value="0.4" required aria-describedby="logoUnits">
+            </label>
+            <label><span data-i18n="logoPadding">Padding</span>
+              <input class="field" type="number" id="logoPadding" min="0" step="any" value="1" required aria-describedby="logoUnits">
+            </label>
+          </div>
+          <p id="logoUnits" data-i18n="logoUnits">Measurements are in QR modules.</p>
+          <label class="toggle"><input type="checkbox" id="logoExcavate" checked><span data-i18n="logoExcavate">Clear modules behind the logo</span></label>
+          <label><span data-i18n="logoCrossOrigin">Cross-origin mode</span>
+            <select id="logoCrossOrigin">
+              <option value="" data-i18n="logoDefault">Default (anonymous)</option>
+              <option value="anonymous">anonymous</option>
+              <option value="use-credentials">use-credentials</option>
+            </select>
+          </label>
+        </fieldset>
       </form>
     </section>
     <section id="preview">
-      <div class="switch" role="group" data-label="format">
-        <label><input type="radio" name="view" value="svg" checked>SVG</label>
-        <label><input type="radio" name="view" value="canvas">Canvas</label>
-        <label><input type="radio" name="view" value="png">PNG</label>
-      </div>
-      <div id="stage">
-        <img id="picture" alt="Generated QR code" hidden>
-        <canvas id="canvas" role="img" data-label="image" hidden></canvas>
-        <p id="warning" role="alert"></p>
-      </div>
-      <output id="info"></output>
-      <div class="row">
-        <button id="saveSVG" data-i18n="saveSVG" disabled>Download SVG</button>
-        <button id="savePNG" data-i18n="savePNG" disabled>Download PNG</button>
+      <div class="preview-body">
+        <div class="switch" role="group" data-label="format">
+          <label><input type="radio" name="view" value="svg" checked>SVG</label>
+          <label><input type="radio" name="view" value="canvas">Canvas</label>
+          <label><input type="radio" name="view" value="png">PNG</label>
+        </div>
+        <div id="stage">
+          <img id="picture" alt="Generated QR code" hidden>
+          <canvas id="canvas" role="img" data-label="image" hidden></canvas>
+          <p id="loading" role="status" data-i18n="logoLoading" hidden>Loading logo…</p>
+          <p id="warning" role="alert"></p>
+        </div>
+        <output id="info"></output>
+        <div class="row">
+          <button id="saveSVG" data-i18n="saveSVG" disabled>Download SVG</button>
+          <button id="savePNG" data-i18n="savePNG" disabled>Download PNG</button>
+        </div>
       </div>
     </section>
   </main>

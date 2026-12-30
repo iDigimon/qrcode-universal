@@ -1,4 +1,5 @@
 import { QRError, type LogoPixels } from '../types.js'
+import { byteViewKind, byteViewLength } from './bytes.js'
 
 export function checkDimensions(width: number, height: number): void {
   if (![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 4096)) {
@@ -11,8 +12,7 @@ export function checkPixels(src: LogoPixels): void {
     throw new QRError('INVALID_OPTION', 'Provide decoded RGBA pixels for this renderer.')
   }
   checkDimensions(src.width, src.height)
-  if (!(src.data instanceof Uint8Array || src.data instanceof Uint8ClampedArray) ||
-      src.data.length !== 4 * src.width * src.height) {
+  if (!byteViewKind(src.data) || byteViewLength(src.data) !== 4 * src.width * src.height) {
     throw new QRError('INVALID_OPTION', 'Expected one RGBA byte tuple per logo pixel.')
   }
 }

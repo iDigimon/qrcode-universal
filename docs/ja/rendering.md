@@ -104,6 +104,8 @@ await pipeline(toPNGStream(qr, { size: 2048 }), createWriteStream('ticket.png'))
 
 `toPNGStream` は非同期ジェネレーターを返します。最初の読み取り時に引数を検証します。すべてのチャンクを順番に読み取ると 1 枚の PNG が完成します。`for await` ループを途中で抜けると実行中の圧縮がキャンセルされます。エラーや中断で出力が不完全な場合は破棄してください。
 
+別の iframe で作成したロゴのピクセル配列も使えます。`toPNG` は呼び出し時に、`toPNGStream` は最初の `next()` 呼び出し時にピクセルを読み取ります。それぞれの呼び出しから戻った時点で、圧縮の完了を待たずに元の配列を再利用できます。
+
 <a name="section-5"></a>
 
 ## Canvas とデバイスピクセル比
@@ -146,17 +148,23 @@ SVG の `logo.src` には URL またはデコード済みのピクセルを指�
 
 ブラウザーで次の例を実行するときは、ページと同じディレクトリに `mark.svg` を配置します。`loadLogo` は別の Canvas 上で画像をデコードします。`crossOrigin` の既定値は `'anonymous'` です。認証情報が必要な場合は `'use-credentials'` を指定し、サーバーが CORS でリクエストを許可していることを確認します。`controller.abort()` で読み込みを中止できます。SVG の外部画像では `logo.crossOrigin` が画像要素の属性になります。
 
+`checkLogoPlacement(qr, options?)` と型 `LogoPlacementOptions` は `qrcode-universal` からインポートします。画像の取得やデコードを行わず、枠と下地の配置を同期的に検証します。成功時の戻り値の型は `void` です。失敗時には `QRError` をスローします。エラーコードはマトリックスが無効なら `INVALID_INPUT`、配置の指定が無効なら `INVALID_OPTION`、機能パターンとの重なりや範囲外へのはみ出しがあれば `LOGO_OVERLAP` です。
+
 ```js
-import { encode, toPNG, toSVG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toPNG, toSVG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
+
+const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
+const placement = { width: 5, padding: 1, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 
 const controller = new AbortController()
 const src = await loadLogo('./mark.svg', {
   signal: controller.signal,
   crossOrigin: 'anonymous',
 })
-const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
-const logo = { src, width: 5, padding: 1, borderRadius: 1 }
+const logo = { ...placement, src }
+
 const png = await toPNG(qr, { size: 296, logo })
 const svg = toSVG(qr, { size: 296, logo, idPrefix: 'badge-42' })
 ```
@@ -182,13 +190,13 @@ const svg = toSVG(qr, { size: 296, logo: { src, width: 4, height: 2 } })
 
 | オプション | 既定値と制約 |
 | --- | --- |
-| `width`, `height` | 正の整数。一方だけ指定すると両辺が同じ長さになります。両方省略した場合の一辺は `2 * Math.ceil(qr.size / 20) - 1` です。 |
+| `width`, `height` | 正の整数。一方だけ指定すると両辺が同じ長さになります。指定した寸法は自動縮小されません。両方省略した場合の一辺は `2 * Math.ceil(qr.size / 20) - 1` です。ただし、型番 1 で `x` と `y` を省略し、下地を有効にして `padding` が正の場合は 1 です。 |
 | `x`, `y` | 余白を除いたコードの左上を基準とする枠の左上の座標です。既定では中央に配置します。小数も指定できます。 |
 | `excavate` | `true` では `light` の色で不透明な下地を描きます。背景が透明なら下地は白です。`false` では余白を無視し、画像を直接重ねます。 |
 | `padding` | 各辺の既定値は 1 で、0 以上を指定します。下地はモジュールの境界まで外側に広がります。 |
 | `borderRadius` | 既定値は 0 です。0 以上かつ枠の短辺の半分以下で指定します。 |
 
-枠と下地の全体をコード内に収め、明るい部分も含めて機能パターンを避けてください。たとえばバージョン 7 では、中央のロゴが位置合わせパターンと重なることがあります。ロゴを移動、縮小、または削除してください。ロゴを使う場合はまず `ecl: 'H'` を指定し、実際の表示サイズや印刷サイズで読み取りを確認してください。
+枠と下地の全体をコード内に収め、明るい部分も含めて機能パターンを避けてください。型番 7 の中央には位置合わせパターンがあるため、1 モジュールのロゴでも中央に置くと重なります。ロゴを移動するか外してください。ロゴを使う場合はまず `ecl: 'H'` を指定し、実際の表示サイズや印刷サイズで読み取りを確認してください。
 
 <a name="section-8"></a>
 

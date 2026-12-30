@@ -104,6 +104,8 @@ await pipeline(toPNGStream(qr, { size: 2048 }), createWriteStream('ticket.png'))
 
 `toPNGStream` 返回异步生成器，首次读取时校验参数。按顺序读取全部数据块才能得到一张完整的 PNG。提前退出 `for await` 循环会取消正在进行的压缩。迭代失败或提前结束时，应丢弃已输出的不完整数据。
 
+可以传入其他 iframe 创建的 Logo 像素数组。`toPNG` 在调用时读取像素，`toPNGStream` 在首次调用 `next()` 时读取。相应的调用返回后即可复用原数组，无需等待压缩完成。
+
 <a name="section-5"></a>
 
 ## Canvas 与设备像素比
@@ -146,17 +148,23 @@ SVG 的 `logo.src` 接受 URL 或已解码的像素。URL 会保留为外部引�
 
 在浏览器中，将 `mark.svg` 部署到与页面相同的目录。`loadLogo` 在独立画布上解码图片。`crossOrigin` 默认为 `'anonymous'`。若请求需要携带凭据，请使用 `'use-credentials'`，并确保服务器通过 CORS 允许该请求。调用 `controller.abort()` 可取消正在进行的加载。SVG 引用外部图片时，`logo.crossOrigin` 设置图像元素的对应属性。
 
+从 `qrcode-universal` 导入 `checkLogoPlacement(qr, options?)` 和类型 `LogoPlacementOptions`。该函数同步检查布局框和底板，无需下载或解码图片。检查通过时返回 `void`，失败时抛出 `QRError`。矩阵无效时错误码为 `INVALID_INPUT`，布局参数无效时为 `INVALID_OPTION`，与功能模块重叠或越界时为 `LOGO_OVERLAP`。
+
 ```js
-import { encode, toPNG, toSVG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toPNG, toSVG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
+
+const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
+const placement = { width: 5, padding: 1, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 
 const controller = new AbortController()
 const src = await loadLogo('./mark.svg', {
   signal: controller.signal,
   crossOrigin: 'anonymous',
 })
-const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
-const logo = { src, width: 5, padding: 1, borderRadius: 1 }
+const logo = { ...placement, src }
+
 const png = await toPNG(qr, { size: 296, logo })
 const svg = toSVG(qr, { size: 296, logo, idPrefix: 'badge-42' })
 ```
@@ -182,13 +190,13 @@ Logo 布局框以**模块**为单位。源图在框内居中，保持原始宽�
 
 | 选项 | 默认值与限制 |
 | --- | --- |
-| `width`, `height` | 必须为正整数。只指定一边时，另一边取相同值。两者均省略时，默认边长为 `2 * Math.ceil(qr.size / 20) - 1`。 |
+| `width`, `height` | 必须为正整数。只指定一边时，另一边取相同值。显式指定的尺寸不会自动缩小。两者均省略时，默认边长为 `2 * Math.ceil(qr.size / 20) - 1`。版本 1 中，若省略 `x` 和 `y`、启用底板且 `padding` 大于 0，默认边长为 1。 |
 | `x`, `y` | 相对于二维码左上角的位置，不计静区。默认居中，允许小数偏移。 |
 | `excavate` | `true` 使用 `light` 绘制不透明底板，背景透明时底板为白色。`false` 直接叠加图像，忽略留白。 |
 | `padding` | 每侧默认为 1，不能为负数。底板向外扩展到整数模块边界。 |
 | `borderRadius` | 默认为 0，不能为负数或超过布局框短边的一半。 |
 
-布局框及底板必须完全位于二维码内，并避开所有功能模块，包括浅色模块。居中的 Logo 可能碰到校正图案，例如在版本 7 中。请移动、缩小或移除 Logo。使用品牌标志时，建议先设置 `ecl: 'H'`，然后按照实际显示或打印尺寸扫码验证。
+布局框及底板必须完全位于二维码内，并避开所有功能模块，包括浅色模块。版本 7 的中心是校正图案，即使 Logo 只有一个模块，居中放置也会重叠。请移动或移除 Logo。使用品牌标志时，建议先设置 `ecl: 'H'`，然后按照实际显示或打印尺寸扫码验证。
 
 <a name="section-8"></a>
 

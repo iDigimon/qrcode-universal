@@ -5,7 +5,7 @@ import { QRError, type PNGBytes, type PNGOptions, type QRMatrix } from '../types
 
 export type { PNGBytes, PNGOptions, Color, Gradient, LogoOptions, LogoPixels } from '../types.js'
 
-function prepare(qr: QRMatrix, options: PNGOptions) {
+function prepare(qr: QRMatrix, options: PNGOptions, streaming = false) {
   const box = layout(qr, options)
   const { compression = 'auto' } = options
   if (compression !== 'auto' && compression !== 'store') {
@@ -13,7 +13,8 @@ function prepare(qr: QRMatrix, options: PNGOptions) {
   }
   const native = compression === 'auto' && typeof CompressionStream === 'function'
     && typeof ReadableStream === 'function'
-  return { image: raster(qr, box), native }
+  // Only a non-streamed store() consumes every scanline before returning.
+  return { image: raster(qr, box, streaming || native), native }
 }
 
 async function* deflate(image: Raster) {
@@ -72,7 +73,7 @@ export async function toPNG(qr: QRMatrix, options: PNGOptions = {}): Promise<PNG
 
 /** Pull PNG bytes as needed. Breaking out of for-await also cancels the compressor. */
 export async function* toPNGStream(qr: QRMatrix, options: PNGOptions = {}): AsyncGenerator<PNGBytes, void, unknown> {
-  const { image, native } = prepare(qr, options)
+  const { image, native } = prepare(qr, options, true)
   try {
     yield* header(image)
     const compressed = native ? deflate(image) : storedBlocks(image)

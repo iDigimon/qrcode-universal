@@ -3,23 +3,26 @@ import type { SVGNode } from '../../internal/svg-tree.js'
 import { canvasProps, svgProps } from '../vue-props.js'
 import { createPainter } from '../paint.js'
 import {
-  accessibleName, canvasSize, lazyMatrix, logoError, svgTree,
+  accessibleName, canvasSize, imageKey, lazyMatrix, logoError, svgTree,
   type QRCodeSVGProps, type QRCodeCanvasProps,
 } from '../shared.js'
 
 export type { QRCodeSVGProps, QRCodeCanvasProps } from '../shared.js'
 
-function renderNode(h: CreateElement, node: SVGNode, onError?: () => void): VNode {
+function renderNode(h: CreateElement, node: SVGNode, mounted = false, onError?: () => void): VNode {
   const image = node.tag === 'image' && onError
-    ? { key: node.attrs.href, on: { error: onError } } : {}
+    ? { key: imageKey(node, mounted), on: { error: onError } } : {}
   return h(node.tag, { attrs: node.attrs, ...image },
-    node.children?.map(child => renderNode(h, child, onError)))
+    node.children?.map(child => renderNode(h, child, mounted, onError)))
 }
 
 const ComponentSVG = defineComponent({
   name: 'QRCodeSVG',
   props: svgProps,
-  data: () => ({ failed: false }),
+  data: () => ({ failed: false, mountedURL: false }),
+  mounted() {
+    if (typeof this.logo?.src === 'string') this.mountedURL = true
+  },
   computed: {
     matrix() { return lazyMatrix(this.$props as QRCodeSVGProps) },
   },
@@ -29,7 +32,7 @@ const ComponentSVG = defineComponent({
   },
   render(h) {
     try {
-      return renderNode(h, svgTree(this.matrix(), this.$props as QRCodeSVGProps, this.failed), () => {
+      return renderNode(h, svgTree(this.matrix(), this.$props as QRCodeSVGProps, this.failed), this.mountedURL, () => {
         this.failed = true
         this.$emit('logo-error', logoError())
       })
@@ -59,8 +62,8 @@ const ComponentCanvas = defineComponent({
       cancel: painter.cancel,
       update: (canvas: HTMLCanvasElement, frame: Frame) => {
         if (last === frame) return
-        last = frame
         painter.paint(canvas, frame.matrix, frame.options, error => this.$emit('logo-error', error))
+        last = frame
       },
     }
   },
@@ -73,32 +76,42 @@ const ComponentCanvas = defineComponent({
       return { options, matrix: this.matrix }
     },
   },
-  mounted() {
-    this.update(this.$refs.canvas as HTMLCanvasElement, this.frame)
-    this.initial = false
+  methods: {
+    paint() {
+      const canvas = this.$refs.canvas as HTMLCanvasElement | undefined
+      if (!canvas) return this.cancel()
+      this.update(canvas, this.frame)
+      this.initial = false
+    },
   },
-  updated() {
-    this.update(this.$refs.canvas as HTMLCanvasElement, this.frame)
-  },
+  mounted() { this.paint() },
+  updated() { this.paint() },
   beforeDestroy() {
     this.cancel()
   },
   render(h) {
-    const { options, matrix } = this.frame
-    const size = canvasSize(options)
-    const style = { width: size + 'px', height: size + 'px' }
-    const preview = options.ssr === 'svg' && this.initial
-    const canvas = h('canvas', {
-      ref: 'canvas', key: 'canvas', style,
-      attrs: {
-        width: size, height: size, role: 'img', 'aria-label': accessibleName(options),
-        hidden: preview || undefined, 'aria-hidden': preview || undefined,
-      },
-    })
-    if (options.ssr !== 'svg') return canvas
-    return h('span', { style: { ...style, display: 'inline-block' } }, [
-      preview ? renderNode(h, svgTree(matrix(), options)) : null, canvas,
-    ])
+    try {
+      const { options, matrix } = this.frame
+      const size = canvasSize(options)
+      const style = { width: size + 'px', height: size + 'px' }
+      const preview = options.ssr === 'svg' && this.initial
+      const canvas = h('canvas', {
+        ref: 'canvas', key: 'canvas', style,
+        attrs: {
+          width: size, height: size, role: 'img', 'aria-label': accessibleName(options),
+          hidden: preview || undefined, 'aria-hidden': preview || undefined,
+        },
+      })
+      if (options.ssr !== 'svg') return canvas
+      return h('span', { style: { ...style, display: 'inline-block' } }, [
+        preview ? renderNode(h, svgTree(matrix(), options)) : null, canvas,
+      ])
+    } catch (error) {
+      if (!this.$el) throw error
+      // A failed initial paint can leave a preview. Retire it on invalid input.
+      this.$nextTick(() => { throw error })
+      return h()
+    }
   },
 })
 

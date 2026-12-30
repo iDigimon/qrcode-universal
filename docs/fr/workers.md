@@ -63,7 +63,9 @@ try {
 | `encode?` | `EncodeOptions` | `version`, `ecl`, `mask`, `mode` |
 | `render?` | `PNGOptions` / `SVGOptions` | `png` → `PNGOptions` · `svg` → `SVGOptions` |
 
-Importez les types `QRRequest`, `QRWorkerClient` et `QRWorkerScope` depuis le module worker. Le client copie les requêtes, y compris les vues d’octets en attente. Seul le nouveau tampon PNG est transféré. Pour un logo dans un PNG, appelez `loadLogo` dans la page et transmettez les pixels. Le worker n’a pas accès au DOM de la page.
+Importez les types `QRRequest`, `QRWorkerClient` et `QRWorkerScope` depuis le module worker. Pour un logo dans un PNG, appelez `loadLogo` dans la page et transmettez les pixels. Le worker n’a pas accès au DOM de la page.
+
+`generate` copie les octets d’entrée et les pixels du logo dès l’appel, même si la tâche est mise en attente ou si les vues utilisent un `SharedArrayBuffer`. Seuls les octets de chaque vue sont copiés. Suspendez les écritures concurrentes pendant l’appel. Dès son retour, vous pouvez réutiliser les tableaux. Seul le nouveau tampon PNG est transféré.
 
 <a name="section-3"></a>
 

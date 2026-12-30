@@ -41,14 +41,16 @@ Import `encode` from the root package or `qrcode-universal/core`. The core entry
 
 The `/advanced` entry exports `encodeOptimized(text, options?)`, `encodeKanji(text, options?)`, and `AdvancedOptions = Omit<EncodeOptions, 'mode'>`. Both functions require a string and reject a `mode` property, even `mode: 'auto'`.
 
+For `encodeOptimized`, the exported `OptimizeOptions` type extends `AdvancedOptions` with `kanji?: boolean` (default `true`).
+
 ```ts
 import { encode, type EncodeOptions, type Input, type QRMatrix } from 'qrcode-universal/core'
-import { encodeOptimized, type AdvancedOptions } from 'qrcode-universal/advanced'
+import { encodeOptimized, type OptimizeOptions } from 'qrcode-universal/advanced'
 
 const value: Input = '00042'
 const options: EncodeOptions = { ecl: 'M', mode: 'numeric', mask: 'auto' }
 const qr: QRMatrix = encode(value, options)
-const advanced: AdvancedOptions = { ecl: 'M', version: 1 }
+const advanced: OptimizeOptions = { ecl: 'M', version: 1 }
 const compact: QRMatrix = encodeOptimized('01234567890x01234567890', advanced)
 ```
 
@@ -156,9 +158,12 @@ const plain = encode(text)
 const compact = encodeOptimized(text)
 console.log(plain.mode, plain.version) // byte 2
 console.log(compact.mode, compact.version) // mixed 1
+console.log(encodeOptimized('東京①～', { kanji: false }).mode) // byte
 ```
 
 The lowercase `x` makes the regular encoder use a single byte segment. Two numeric segments around a one-byte segment need just 122 bits, enough for version 1-M. `mode` is `'mixed'` for multiple data segments. A single segment reports its actual mode. ECI 26 appears only once, before the first byte segment containing non-ASCII text.
+
+Readers differ on some Shift_JIS characters. By default `encodeOptimized` uses UTF-8 for extensions such as `①` and ambiguous symbols such as `～`. To avoid Kanji segments entirely, pass `kanji: false`. The encoder still optimizes numeric and alphanumeric runs. UTF-8 may require a larger version.
 
 <a name="section-7"></a>
 
@@ -174,6 +179,8 @@ console.log(qr.mode, qr.version) // kanji 1
 ```
 
 For mixed scripts or platforms without Shift_JIS support, use `encodeOptimized`. It skips unavailable Kanji candidates and can still encode Unicode as UTF-8.
+
+`encodeKanji` uses the full mapping available on the host. Check the decoded text on the intended readers if it includes extensions or ambiguous symbols.
 
 <a name="section-8"></a>
 

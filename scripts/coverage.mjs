@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 
 const report = 'coverage/lcov.info'
 mkdirSync('coverage', { recursive: true })
@@ -22,4 +22,11 @@ assert(sources.length && /^DA:\d+,[1-9]/m.test(lcov), 'No covered lines in ' + r
 for (const file of sources) {
   assert(file.startsWith('src/') && file.endsWith('.ts') && existsSync(file), 'Invalid LCOV source: ' + file)
 }
+// A new module that no test loads has no SF record at all. The standalone IIFE
+// is intentionally exercised only by the browser suite.
+const expected = readdirSync('src', { recursive: true })
+  .filter(file => file.endsWith('.ts') && file !== 'iife.ts')
+  .map(file => 'src/' + file.replaceAll('\\', '/'))
+const missing = expected.filter(file => !sources.includes(file))
+assert.deepEqual(missing, [], 'Missing TypeScript sources in ' + report + ' — ' + missing.join(', '))
 console.log('Verified', sources.length, 'TypeScript sources in', report)

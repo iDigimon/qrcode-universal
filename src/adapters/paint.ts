@@ -1,18 +1,36 @@
 import { loadLogo } from '../browser.js'
 import { layout } from '../internal/layout.js'
 import { drawCanvas } from '../render/canvas.js'
-import { QRError, type CanvasOptions, type LogoPixels, type QRMatrix } from '../types.js'
+import { QRError, type CanvasOptions, type LogoOptions, type LogoPixels, type QRMatrix } from '../types.js'
 import { logoError, type QRCodeCanvasProps } from './shared.js'
 
-// Each mounted component owns one painter. A replacement draw invalidates the
-// pending request even when the image loader cannot interrupt decoding.
+type Source = Pick<LogoOptions<string>, 'src' | 'crossOrigin'>
+type Finish = (pixels?: LogoPixels) => void
+type Resource = Source & (
+  | { state: 'pending'; controller: AbortController; finish: Finish }
+  | { state: 'ready'; pixels: LogoPixels }
+  | { state: 'failed' }
+)
+
+// Keep one URL resource per mounted canvas. While a URL is pending, only the
+// latest valid frame can paint its pixels. Failed sources wait for a change.
 export function createPainter() {
-  let pending: AbortController | undefined
-  let cached: { src: string; crossOrigin: string | undefined; pixels: LogoPixels } | undefined
+  let resource: Resource | undefined
 
   function cancel() {
-    pending?.abort()
-    pending = undefined
+    if (resource?.state === 'pending') resource.controller.abort()
+    resource = undefined
+  }
+
+  function load(source: Source, finish: Finish) {
+    const controller = new AbortController()
+    const request = { ...source, state: 'pending' as const, controller, finish }
+    resource = request
+    function complete(pixels?: LogoPixels) {
+      if (resource === request) request.finish(pixels)
+    }
+    loadLogo(source.src, { crossOrigin: source.crossOrigin, signal: controller.signal })
+      .then(complete, () => complete())
   }
 
   function paint(
@@ -21,47 +39,43 @@ export function createPainter() {
     props: Omit<QRCodeCanvasProps, 'value'>,
     onLogoError: (error: QRError) => void,
   ) {
-    cancel()
     try {
       const qr = matrix()
       const { size, margin, dark, light, gradient, logo, path2D,
         pixelRatio = canvas.ownerDocument.defaultView?.devicePixelRatio || 1 } = props
       const style: CanvasOptions = { size, margin, dark, light, gradient, path2D, pixelRatio }
       const src = logo?.src
-      if (cached && (cached.src !== src || cached.crossOrigin !== logo?.crossOrigin)) {
-        cached = undefined
+      if (resource && (resource.src !== src || resource.crossOrigin !== logo?.crossOrigin)) cancel()
+      if (!logo || typeof src !== 'string') {
+        if (logo !== undefined) style.logo = { ...logo, src: src as LogoPixels }
+        return drawCanvas(canvas, qr, style)
       }
-      if (!logo || typeof src !== 'string' || cached) {
-        if (logo !== undefined) style.logo = { ...logo, src: (cached?.pixels ?? src) as LogoPixels }
-        drawCanvas(canvas, qr, style)
-        return
-      }
+      if (resource?.state === 'failed') return drawCanvas(canvas, qr, style)
 
-      // Never excavate space for a logo until we have its decoded pixels.
-      layout(qr, { ...style, logo }, style.pixelRatio, true)
+      // Validate visible and pending logos before treating drawing errors as recoverable.
+      layout(qr, { ...style, logo }, pixelRatio, true)
+      const source = { src, crossOrigin: logo.crossOrigin }
+      const finish: Finish = pixels => {
+        if (!pixels) {
+          resource = { ...source, state: 'failed' }
+          return onLogoError(logoError())
+        }
+        try {
+          drawCanvas(canvas, qr, { ...style, logo: { ...logo, src: pixels } })
+          resource = { ...source, state: 'ready', pixels }
+        } catch (error) {
+          resource = { ...source, state: 'failed' }
+          drawCanvas(canvas, qr, style)
+          onLogoError(error instanceof QRError ? error : logoError())
+        }
+      }
+      if (resource?.state === 'ready') return finish(resource.pixels)
+      // Do not excavate space for a URL that has yet to load.
       drawCanvas(canvas, qr, style)
-      const request = new AbortController()
-      pending = request
-      const { crossOrigin } = logo
-      loadLogo(src, { crossOrigin, signal: request.signal }).then(
-        pixels => {
-          if (request !== pending) return
-          pending = undefined
-          try {
-            drawCanvas(canvas, qr, { ...style, logo: { ...logo, src: pixels } })
-            cached = { src, crossOrigin, pixels }
-          } catch (error) {
-            drawCanvas(canvas, qr, style)
-            onLogoError(error instanceof QRError ? error : logoError())
-          }
-        },
-        () => {
-          if (request !== pending) return
-          pending = undefined
-          onLogoError(logoError())
-        },
-      )
+      if (resource?.state === 'pending') resource.finish = finish
+      else load(source, finish)
     } catch (error) {
+      cancel()
       canvas.width = 0
       throw error
     }

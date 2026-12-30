@@ -63,7 +63,9 @@ try {
 | `encode?` | `EncodeOptions` | `version`, `ecl`, `mask`, `mode` |
 | `render?` | `PNGOptions` / `SVGOptions` | `png` → `PNGOptions` · `svg` → `SVGOptions` |
 
-Importa los tipos `QRRequest`, `QRWorkerClient` y `QRWorkerScope` desde el módulo worker. El cliente copia las solicitudes, incluidas las vistas de bytes en cola. Solo se transfiere el búfer de salida del PNG recién creado. Para un logotipo en PNG, llama a `loadLogo` en la página y envía los píxeles. El worker no tiene acceso al DOM de la página.
+Importa los tipos `QRRequest`, `QRWorkerClient` y `QRWorkerScope` desde el módulo worker. Para un logotipo en PNG, llama a `loadLogo` en la página y envía los píxeles. El worker no tiene acceso al DOM de la página.
+
+`generate` copia los bytes de entrada y los píxeles del logotipo durante la llamada, aunque la tarea quede en cola o las vistas usen `SharedArrayBuffer`. Solo se copian los bytes que abarca cada vista. Pausa las escrituras simultáneas durante la llamada. Cuando esta termine, puedes reutilizar los datos originales. Solo se transfiere el nuevo búfer de salida del PNG.
 
 <a name="section-3"></a>
 

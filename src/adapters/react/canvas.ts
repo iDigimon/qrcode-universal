@@ -19,14 +19,16 @@ export function QRCodeCanvas(props: QRCodeCanvasProps): ReactElement {
   // Keep the layout stable while retiring a previous payload before paint.
   const pending = !!ready && ready !== matrix
 
+  const report = useRef(onLogoError)
+  useEffect(() => { report.current = onLogoError }, [onLogoError])
+  useEffect(() => painter.cancel, [painter])
   useEffect(() => {
     if (!surface.current) return
     painter.paint(surface.current, matrix, {
       size, margin, dark, light, gradient, logo, path2D, pixelRatio,
-    }, error => onLogoError?.(error))
+    }, error => report.current?.(error))
     setReady(() => matrix)
-    return painter.cancel
-  }, [matrix, size, margin, dark, light, gradient, logo, path2D, pixelRatio, ssr, onLogoError, painter])
+  }, [matrix, size, margin, dark, light, gradient, logo, path2D, pixelRatio, ssr, painter])
 
   const canvas = createElement('canvas', {
     ref: surface, width: size, height: size, key: 'canvas',

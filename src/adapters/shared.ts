@@ -64,3 +64,9 @@ export function svgTree(qr: QRMatrix, props: QRCodeSVGProps, hideLogo = false): 
 export function logoError() {
   return new QRError('LOGO_LOAD_FAILED', 'Could not load logo')
 }
+
+// A URL may have failed before hydration attached the image listener. Replace
+// only that image on mount so the browser reports its result to the component.
+export function imageKey(node: SVGNode, mounted: boolean) {
+  return (mounted ? 'mounted:' : 'initial:') + (node.attrs.crossorigin ?? '') + ':' + node.attrs.href
+}

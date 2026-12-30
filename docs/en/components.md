@@ -177,11 +177,11 @@ Use a relative path, an HTTPS URL or decoded `LogoPixels` for `logo.src`. Pixel 
 - `excavate` defaults to `true`. It adds a background plate with `padding` of 1 on each side. `borderRadius` defaults to 0 and cannot exceed half the shorter side.
 - `crossOrigin` accepts `anonymous` or `use-credentials`. Canvas defaults to `anonymous`. The image host must allow cross-origin pixel access for remote images.
 
-SVG emits an `<image>` for a URL and embeds a PNG for pixels. On an image error, the mounted SVG removes the logo, plate and clip. Change `src` or `crossOrigin` to retry.
+`QRCodeSVG` embeds a PNG for pixels. For a URL, it emits an `<image>` even during SSR and rechecks the initial URL on mount to catch failures before hydration. On failure it removes the logo, plate and clip. Change `src` or `crossOrigin` to retry.
 
-Canvas draws the complete code while a URL loads. It adds the logo only after decoding succeeds, reuses decoded pixels for the same source and CORS mode, and cancels superseded or unmounted requests. A failed load leaves the code visible.
+Canvas draws the complete code while the image loads. For the same `src` and `crossOrigin`, it reuses the pending request or decoded pixels and applies the latest style. After a failure the code stays visible and style changes do not retry the load. To retry, change the source or CORS mode, remove and restore the logo, or remount the component. Replacing the source or unmounting cancels a pending request.
 
-Handle asynchronous image failures with `@logo-error="handleError"` in Vue or `onLogoError={handleError}` in React. Both receive a `QRError`, typically `LOGO_LOAD_FAILED`. Synchronous validation errors go through normal framework error handling. For `LOGO_OVERLAP`, shrink, move or remove the logo and its plate to clear reserved patterns.
+Use `@logo-error="handleError"` in Vue templates or `onLogoError={handleError}` in React and Vue 3 TSX. The handler receives a `QRError`, typically `LOGO_LOAD_FAILED`. Synchronous validation errors go through normal framework error handling. For `LOGO_OVERLAP`, move, shrink or remove the logo and its plate to avoid reserved patterns.
 
 <a name="section-9"></a>
 

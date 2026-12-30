@@ -1,5 +1,6 @@
 export * from './types.js'
 export { encode } from './core/index.js'
+export { checkLogoPlacement } from './internal/layout.js'
 export { toSVG } from './render/svg.js'
 export { toPNG } from './render/png.js'
 export { drawCanvas } from './render/canvas.js'

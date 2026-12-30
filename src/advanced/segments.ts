@@ -1,6 +1,6 @@
 import { tooLong } from '../core/engine.js'
 import { qrcodegen } from '../core/vendor/qrcodegen.js'
-import { kanjiTable, makeKanji } from './kanji.js'
+import { canAutoKanji, makeKanji } from './kanji.js'
 
 const { QrSegment } = qrcodegen
 // Numeric costs cycle through 4,3,3 bits and alphanumeric through 6,5 bits.
@@ -11,13 +11,12 @@ const states = 2 * lane // Without and with a UTF-8 ECI already charged.
 type Run = { mode: typeof modes[number]; text: string }
 
 /** Shortest path through a fixed number of states per Unicode scalar. */
-function split(chars: string[], version: number): Run[] {
+function split(chars: string[], version: number, table?: Uint16Array): Run[] {
   const { NUMERIC, ALPHANUMERIC, BYTE, KANJI } = QrSegment.Mode
   const numericHeader = 4 + NUMERIC.numCharCountBits(version)
   const alphaHeader = 4 + ALPHANUMERIC.numCharCountBits(version)
   const byteHeader = 4 + BYTE.numCharCountBits(version)
   const kanjiHeader = 4 + KANJI.numCharCountBits(version)
-  const kanji = chars.some(c => c.length === 1 && c.charCodeAt(0) >= 128) ? kanjiTable() : undefined
   const trace = new Uint8Array(chars.length * states)
   let costs = new Float64Array(states).fill(Infinity)
   let next = new Float64Array(states)
@@ -27,6 +26,7 @@ function split(chars: string[], version: number): Run[] {
     const c = chars[i], cp = c.codePointAt(0)!
     const digit = cp >= 48 && cp <= 57
     const alpha = QrSegment.isAlphanumeric(c)
+    const kanji = canAutoKanji(table?.[cp])
     const byteBits = cp < 0x80 ? 8 : cp < 0x800 ? 16 : cp < 0x10000 ? 24 : 32
     next.fill(Infinity)
     function extend(from: number, to: number, delta: number) {
@@ -48,7 +48,7 @@ function split(chars: string[], version: number): Run[] {
         if (phase === 3) extend(prev, base + 4, 5)
         else extend(prev, base + 3, 6 + (phase === 4 ? 0 : alphaHeader))
       }
-      if (kanji?.[cp]) extend(prev, base + 6, 13 + (phase === 6 ? 0 : kanjiHeader))
+      if (kanji) extend(prev, base + 6, 13 + (phase === 6 ? 0 : kanjiHeader))
       // A non-ASCII byte segment needs ECI 26 exactly once. When extending an
       // ASCII prefix, charge it here and emit it before the complete byte run.
       const addEci = base === 0 && cp >= 128
@@ -76,8 +76,8 @@ function split(chars: string[], version: number): Run[] {
   return runs.reverse()
 }
 
-export function optimize(chars: string[], version: number) {
-  const runs = split(chars, version)
+export function optimize(chars: string[], version: number, table?: Uint16Array) {
+  const runs = split(chars, version, table)
   const segments: qrcodegen.QrSegment[] = []
   let utf8 = false
   for (const { mode, text } of runs) {

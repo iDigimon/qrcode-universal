@@ -1,19 +1,25 @@
 import {
-  computed, defineComponent, h, ref, watch, watchEffect,
-  type DefineComponent, type VNode,
+  computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch, watchEffect,
+  type ComponentOptionsMixin, type DefineComponent, type Ref, type VNode,
 } from 'vue'
+import type { QRError } from '../../types.js'
 import type { SVGNode } from '../../internal/svg-tree.js'
 import { canvasProps, svgProps } from '../vue-props.js'
 import { createPainter } from '../paint.js'
-import { accessibleName, canvasSize, lazyMatrix, logoError, svgTree } from '../shared.js'
+import { accessibleName, canvasSize, imageKey, lazyMatrix, logoError, svgTree } from '../shared.js'
 
 export type { QRCodeSVGProps, QRCodeCanvasProps } from '../shared.js'
 
-function renderNode(node: SVGNode, onError?: () => void): VNode {
+interface ImageBinding {
+  ref: Ref<SVGImageElement | undefined>
+  onError(event: Event): void
+}
+
+function renderNode(node: SVGNode, mounted = false, image?: ImageBinding): VNode {
   const attrs = node.tag === 'image'
-    ? { ...node.attrs, key: node.attrs.href, onError }
+    ? { ...node.attrs, key: imageKey(node, mounted), ...image }
     : node.attrs
-  return h(node.tag, attrs, node.children?.map(child => renderNode(child, onError)))
+  return h(node.tag, attrs, node.children?.map(child => renderNode(child, mounted, image)))
 }
 
 const ComponentSVG = defineComponent({
@@ -21,13 +27,24 @@ const ComponentSVG = defineComponent({
   props: svgProps,
   emits: ['logo-error'],
   setup(props, { emit }) {
-    const matrix = computed(() => lazyMatrix(props)())
+    const matrix = computed(() => lazyMatrix(props))
+    const mounted = ref(false)
+    onMounted(() => {
+      if (typeof props.logo?.src === 'string') mounted.value = true
+    })
     const failed = ref(false)
     watch([() => props.logo?.src, () => props.logo?.crossOrigin], () => { failed.value = false })
-    return () => renderNode(svgTree(matrix.value, props, failed.value), () => {
-      failed.value = true
-      emit('logo-error', logoError())
-    })
+    const current = ref<SVGImageElement>()
+    const image: ImageBinding = {
+      ref: current,
+      onError(event) {
+        // A detached host can still own the active image. Ignore only stale events.
+        if (failed.value || event.currentTarget !== current.value) return
+        failed.value = true
+        emit('logo-error', logoError())
+      },
+    }
+    return () => renderNode(svgTree(matrix.value(), props, failed.value), mounted.value, image)
   },
 })
 
@@ -41,9 +58,9 @@ const ComponentCanvas = defineComponent({
     const surface = ref<HTMLCanvasElement>()
     const painter = createPainter()
 
-    watchEffect(cleanup => {
-      if (!surface.value) return
-      cleanup(painter.cancel)
+    onBeforeUnmount(painter.cancel)
+    watchEffect(() => {
+      if (!surface.value) return painter.cancel()
       painter.paint(surface.value, matrix.value, props, error => emit('logo-error', error))
       ready.value = true
     }, { flush: 'post' })
@@ -65,5 +82,9 @@ const ComponentCanvas = defineComponent({
   },
 })
 
-export const QRCodeSVG = ComponentSVG as DefineComponent<typeof svgProps, {}, {}, {}, {}>
-export const QRCodeCanvas = ComponentCanvas as DefineComponent<typeof canvasProps, {}, {}, {}, {}>
+// Vue accepts both spellings of the listener. Its JSX type only capitalizes
+// the first character of an event name, so declare the camel-case alias too.
+type LogoEvents = Record<'logo-error' | 'logoError', (error: QRError) => void>
+type Component<Props> = DefineComponent<Props, {}, {}, {}, {}, ComponentOptionsMixin, ComponentOptionsMixin, LogoEvents>
+export const QRCodeSVG = ComponentSVG as Component<typeof svgProps>
+export const QRCodeCanvas = ComponentCanvas as Component<typeof canvasProps>

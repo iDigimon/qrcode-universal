@@ -34,7 +34,11 @@ pnpm install --frozen-lockfile
 pnpm example:browser
 ```
 
-Abre la dirección que muestra Vite para probar los degradados, añadir un logotipo, ajustar el nivel de corrección de errores, comparar las tres vistas previas y descargar las imágenes. Ejecuta `pnpm example:node` para generar en `examples/output/` un SVG y dos archivos PNG, uno de ellos mediante un flujo de datos. Para probar el paquete en otro proyecto antes de publicarlo, crea el archivo con `pnpm pack` e instálalo desde ese proyecto con `pnpm add /path/to/qrcode-universal-0.2.0.tgz`.
+Abre la dirección que muestra Vite para probar los degradados, añadir un logotipo, ajustar el nivel de corrección de errores, comparar las tres vistas previas y descargar las imágenes.
+
+Activa el logotipo central para indicar una ruta relativa o una URL HTTPS. Ajusta el ancho, el alto, el radio de las esquinas y el margen interno en módulos del código QR. Si ocultas el fondo del logotipo, también se desactiva el margen interno. El modo CORS predeterminado es `anonymous`. Si la imagen procede de otro origen, su servidor debe permitir la solicitud mediante CORS.
+
+Ejecuta `pnpm example:node` para generar en `examples/output/` un SVG y dos archivos PNG, uno de ellos mediante un flujo de datos. Para probar el paquete en otro proyecto antes de publicarlo, crea el archivo con `pnpm pack` e instálalo desde ese proyecto con `pnpm add /path/to/qrcode-universal-0.2.0.tgz`.
 
 ## Una matriz, tres formatos de salida
 
@@ -70,7 +74,7 @@ Todas las rutas pertenecen al mismo paquete y admiten ESM, CommonJS y TypeScript
 
 | Ruta | Exportaciones principales |
 | --- | --- |
-| `qrcode-universal` | `encode`, `toSVG`, `toPNG`, `drawCanvas`, `QRError` y tipos públicos |
+| `qrcode-universal` | `encode`, `toSVG`, `toPNG`, `drawCanvas`, `checkLogoPlacement`, `LogoPlacementOptions`, `QRError` y tipos públicos |
 | `qrcode-universal/core` | `encode`, `QRError` y tipos de codificación |
 | `qrcode-universal/advanced` | `encodeOptimized` para combinar automáticamente varios modos de codificación por segmentos y `encodeKanji` para forzar el modo Kanji de QR |
 | `qrcode-universal/svg` | `toSVG`, `getSVGParts` |
@@ -104,32 +108,37 @@ export function Ticket({ url }) {
 
 En Vue 2, importa los componentes desde `qrcode-universal/vue2` y regístralos localmente en la opción `components`. Las tres integraciones aceptan texto, bytes o una matriz ya codificada. Si pasas una matriz, omite las opciones de codificación. Para el renderizado en el servidor (SSR), se recomienda SVG. De forma predeterminada, el componente Canvas solo dibuja en el cliente. Con `ssr="svg"`, el código se puede escanear desde la primera carga mientras se prepara el Canvas.
 
+`QRCodeSVG` conserva la URL del logotipo en el HTML del servidor y vuelve a comprobarla al montar el componente para detectar fallos previos a la hidratación. Al cambiar el estilo, Canvas reutiliza la solicitud en curso o la imagen cargada y no repite solicitudes fallidas. Si falla la carga, cambia `src` o `crossOrigin`, quita y vuelve a añadir el logotipo o monta de nuevo el componente para reintentarla. Gestiona los errores con `onLogoError` en React y Vue 3 TSX o con `logo-error` en las plantillas de Vue.
+
 ### Estilos y logotipo
 
 ```js
-import { encode, toSVG, toPNG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toSVG, toPNG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
 
 const qr = encode('https://example.org/', { ecl: 'H' })
+const placement = { width: 5, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 const options = {
   size: 296,
   gradient: { type: 'radial', startColor: '#005948', endColor: '#0c2456' },
-  logo: { src: await loadLogo('/mark.svg'), width: 5, borderRadius: 1 }
+  logo: { ...placement, src: await loadLogo('/mark.svg') }
 }
 const svg = toSVG(qr, { ...options, idPrefix: 'ticket-42' })
 const png = await toPNG(qr, options)
 ```
 
-Para los degradados y los recortes con esquinas redondeadas en SVG, proporciona un `idPrefix` estable y único en la página. Tanto el renderizador SVG como los componentes admiten rutas relativas al mismo sitio y URL de imágenes HTTPS. Para exportar una imagen autónoma que funcione sin conexión, proporciona los píxeles RGBA8 ya decodificados con la estructura `{ width, height, data }`. En Node.js, la aplicación proporciona los píxeles y la biblioteca no realiza solicitudes de red. Si falla la carga asíncrona del logotipo, el componente Canvas llama a `onLogoError` en React o emite el evento `logo-error` en Vue.
+Para los degradados y los recortes con esquinas redondeadas en SVG, proporciona un `idPrefix` estable y único en la página. Tanto el renderizador SVG como los componentes admiten rutas relativas al mismo sitio y URL de imágenes HTTPS. Para exportar una imagen autónoma que funcione sin conexión, proporciona los píxeles RGBA8 ya decodificados con la estructura `{ width, height, data }`. En Node.js, la aplicación proporciona los píxeles y la biblioteca no realiza solicitudes de red.
 
-La posición y las dimensiones del logotipo se expresan en módulos. De forma predeterminada, el fondo del logotipo deja un margen de un módulo a cada lado. Si el logotipo o su fondo invaden una zona reservada, como un patrón de posición o de alineación, la biblioteca lanza el error `LOGO_OVERLAP`. Reduce el tamaño del logotipo, desplázalo o quítalo. Selecciona explícitamente el nivel H y comprueba que el código se pueda escanear en los dispositivos de destino. Los dos colores del degradado deben contrastar lo suficiente con el fondo.
+Antes de cargar la imagen, `checkLogoPlacement` comprueba la posición del logotipo y su fondo en módulos. El fondo deja por defecto un módulo de margen a cada lado. En la versión 1, si omites `x` e `y` y usas un fondo con margen, el logotipo centrado mide por defecto 1 × 1 módulo. Las dimensiones explícitas nunca se reducen. Si se invade una zona reservada, se lanza `LOGO_OVERLAP`. La versión 7 reserva el centro, así que desplaza o quita el logotipo. Usa el nivel H, asegúrate de que ambos extremos del degradado contrasten con el fondo y comprueba la lectura en los dispositivos de destino.
 
 ### Opciones de codificación y renderizado
 
 - `encode` usa `ecl: 'M'` de forma predeterminada. Según el contenido, elige un único segmento en modo numérico, alfanumérico o de bytes, selecciona la versión más pequeña posible y compara las ocho máscaras. Puedes fijar `version` entre 1 y 40 y `mask` entre 0 y 7. El texto que contiene caracteres no ASCII se codifica en UTF-8 con ECI 26. Los bytes se conservan sin cambios.
-- `encodeOptimized` elige los segmentos mediante programación dinámica. Si la plataforma no admite Shift_JIS, descarta los segmentos en modo Kanji. En ese caso, una llamada explícita a `encodeKanji` produce un error.
+- `encodeOptimized` elige los segmentos mediante programación dinámica. Usa UTF-8 para extensiones de Shift_JIS como `①` y símbolos ambiguos como `～`. Con `kanji: false` se omite el modo Kanji y se siguen optimizando los segmentos numéricos y alfanuméricos. Si la plataforma no admite Shift_JIS, se omite automáticamente el modo Kanji y `encodeKanji` produce un error.
 - El valor predeterminado de `size` es 256 píxeles, incluida la zona de silencio. El lado puede medir hasta 4096 píxeles. El margen `margin` debe ser de al menos cuatro módulos. De forma predeterminada, el código es negro sobre fondo blanco. `dark` y `light` admiten colores RGB de seis dígitos hexadecimales. `light` también admite `transparent`.
 - `toPNG` siempre devuelve una promesa. El codificador usa la compresión nativa cuando está disponible y recurre a JavaScript puro en los demás casos. La opción `compression: 'store'` fuerza el uso de bloques sin comprimir. `toPNGStream` devuelve un iterador asíncrono que puedes pasar directamente a `pipeline` en Node.js.
+- `toPNG` lee los píxeles del logotipo al invocarlo y `toPNGStream` los lee en la primera llamada a `next()`. Después puedes reutilizar los datos.
 - `drawCanvas` usa un `pixelRatio` de 1 de forma predeterminada. Al montarse, los componentes usan la relación de píxeles del dispositivo salvo que indiques otro valor. La biblioteca detecta automáticamente si el entorno admite `Path2D`. También puedes asignar a `path2D` el valor `'off'` o una función que cree un trazado compatible. En Node.js, proporciona un Canvas con un contexto 2D compatible.
 - `QRError.code` identifica los errores de codificación y renderizado. Por ejemplo, `DATA_TOO_LONG` indica que se ha superado la capacidad, `INVALID_SIZE` que falta espacio y `SVG_ID_REQUIRED` que falta el prefijo de los identificadores SVG. Los errores asíncronos se propagan a través de la promesa o del iterador.
 
@@ -149,6 +158,8 @@ await pipeline(toPNGStream(qr, { size: 580 }), createWriteStream('ticket.png'))
 
 Para generar códigos por lotes en el navegador, usa `qrcode-universal/worker`. En el archivo del Worker, llama a `installQRWorker(self)`. En el hilo principal, pasa la instancia del Worker a `createQRWorker`. La llamada `await client.generate({ value, format: 'png' }, signal)` proporciona los bytes del PNG. Si eliges `'svg'`, obtendrás una cadena de texto. Al terminar, llama a `client.close()` para detener el Worker.
 
+`generate` solo copia los bytes visibles en cada vista de los datos de entrada y de los píxeles del logotipo, incluso con `SharedArrayBuffer`. Pausa las escrituras simultáneas durante la llamada.
+
 ## Ejemplos y comprobaciones
 
 El directorio `examples/` del repositorio incluye la página `vanilla.html`, que puedes abrir directamente después de compilar, una demo interactiva, un ejemplo de exportación de archivos con Node.js, una cola de tareas para Web Workers, un ejemplo de React en JSX y componentes de archivo único para Vue 2 y Vue 3.
@@ -163,7 +174,9 @@ pnpm test:pack
 pnpm bench
 ```
 
-Las pruebas de navegador comprueban la demo, el script IIFE, el Worker, la hidratación tras el renderizado en el servidor en las tres integraciones y la lectura del código tras las actualizaciones. `pnpm test:coverage` genera el informe `coverage/lcov.info`. Las pruebas de instalación usan el mismo paquete en varios directorios temporales con distintas versiones de los frameworks. Requieren acceso al registro de dependencias. Ejecuta `pnpm test:pack --keep` para conservar el paquete verificado en `artifacts/`.
+Las pruebas de navegador comprueban la demo, el script IIFE, el Worker, la hidratación tras el renderizado en el servidor en las tres integraciones y la lectura del código tras las actualizaciones. `pnpm test:coverage` genera el informe `coverage/lcov.info`.
+
+Las pruebas de instalación usan el mismo paquete en seis proyectos temporales y requieren acceso al registro de dependencias. `pnpm test:pack --browser` también comprueba el SSR, la hidratación y las actualizaciones con React 18 y Vue 3.2 en Chromium. Ejecuta `pnpm test:pack --keep` para conservar el paquete verificado en `artifacts/`.
 
 ## Licencia
 

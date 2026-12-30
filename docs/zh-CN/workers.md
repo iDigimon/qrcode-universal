@@ -63,7 +63,9 @@ try {
 | `encode?` | `EncodeOptions` | `version`, `ecl`, `mask`, `mode` |
 | `render?` | `PNGOptions` / `SVGOptions` | `png` → `PNGOptions` · `svg` → `SVGOptions` |
 
-类型 `QRRequest`、`QRWorkerClient` 和 `QRWorkerScope` 从 Worker 入口导入。客户端复制请求，包括排队时传入的字节视图。只有新生成的 PNG 输出缓冲区会被转移。PNG 使用 Logo 时，在页面中调用 `loadLogo` 并传入像素数据。Worker 无法访问页面 DOM。
+从 Worker 入口导入 `QRRequest`、`QRWorkerClient` 和 `QRWorkerScope` 类型。PNG 使用 Logo 时，在页面中调用 `loadLogo` 并传入像素数据。Worker 无法访问页面 DOM。
+
+`generate` 在调用时复制输入字节和 Logo 像素，即使任务正在排队，或视图使用 `SharedArrayBuffer`，也只复制各视图范围内的字节。调用期间请暂停其他线程的写入操作，调用返回后即可复用原数组。只有新生成的 PNG 输出缓冲区会被转移。
 
 <a name="section-3"></a>
 

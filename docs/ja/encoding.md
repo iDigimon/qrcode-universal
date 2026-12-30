@@ -41,14 +41,16 @@ const png = await toPNG(qr, { size: 592 })
 
 `/advanced` は `encodeOptimized(text, options?)`、`encodeKanji(text, options?)`、型 `AdvancedOptions = Omit<EncodeOptions, 'mode'>` を公開しています。どちらの関数も入力は文字列に限られます。`mode` プロパティを渡すと、`mode: 'auto'` でもエラーになります。
 
+`encodeOptimized` で使う公開型 `OptimizeOptions` は `AdvancedOptions` を拡張し、`kanji?: boolean` を追加したものです。既定値は `true` です。
+
 ```ts
 import { encode, type EncodeOptions, type Input, type QRMatrix } from 'qrcode-universal/core'
-import { encodeOptimized, type AdvancedOptions } from 'qrcode-universal/advanced'
+import { encodeOptimized, type OptimizeOptions } from 'qrcode-universal/advanced'
 
 const value: Input = '00042'
 const options: EncodeOptions = { ecl: 'M', mode: 'numeric', mask: 'auto' }
 const qr: QRMatrix = encode(value, options)
-const advanced: AdvancedOptions = { ecl: 'M', version: 1 }
+const advanced: OptimizeOptions = { ecl: 'M', version: 1 }
 const compact: QRMatrix = encodeOptimized('01234567890x01234567890', advanced)
 ```
 
@@ -156,9 +158,12 @@ const plain = encode(text)
 const compact = encodeOptimized(text)
 console.log(plain.mode, plain.version) // byte 2
 console.log(compact.mode, compact.version) // mixed 1
+console.log(encodeOptimized('東京①～', { kanji: false }).mode) // byte
 ```
 
 小文字の `x` があると、通常のエンコーダーは入力全体を 1 つのバイトセグメントにします。中央の 1 バイトを 2 つの数字セグメントで挟めば合計 122 ビットで済み、型番 1-M に収まります。データセグメントが複数あれば `mode` は `'mixed'`、1 つなら実際のモードになります。ECI 26 は ASCII 以外の文字を含む最初のバイトセグメントの前に 1 回だけ入ります。
+
+一部の Shift_JIS 文字はリーダーによって読み取り結果が異なります。`encodeOptimized` は既定で `①` などの拡張文字や `～` などの対応が異なる記号を UTF-8 でエンコードします。`kanji: false` を指定すると漢字モードを使わずに、数字と英数字のセグメントを最適化できます。UTF-8 ではより大きな型番が必要になる場合があります。
 
 <a name="section-7"></a>
 
@@ -174,6 +179,8 @@ console.log(qr.mode, qr.version) // kanji 1
 ```
 
 異なる文字種が混在する場合や、実行環境が Shift_JIS に対応していない場合は `encodeOptimized` を使ってください。利用できない漢字モードの候補を除外し、Unicode 文字列を UTF-8 でエンコードできます。
+
+`encodeKanji` は実行環境で利用できる対応表全体を使います。拡張文字や対応が異なる記号を含む場合は、実際に使うリーダーで読み取り結果を確認してください。
 
 <a name="section-8"></a>
 

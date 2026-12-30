@@ -177,11 +177,11 @@ Vue 用 `:value="qr"` 绑定矩阵，JSX 用 `value={qr}`。数据或编码选�
 - `excavate` 默认为 `true`，会添加底板，每边的 `padding` 默认为 1。`borderRadius` 默认为 0，最大为短边长度的一半。
 - `crossOrigin` 接受 `anonymous` 或 `use-credentials`。Canvas 默认使用 `anonymous`。加载跨域图片时，图片服务器必须允许跨域读取像素。
 
-SVG 将图片地址写入 `<image>`，若传入像素数据，则内嵌 PNG。挂载后的 SVG 遇到图片加载错误时会移除 Logo、底板和裁剪路径。更换 `src` 或 `crossOrigin` 可以重试。
+`QRCodeSVG` 将像素数据内嵌为 PNG。若传入图片地址，服务端渲染时也会输出 `<image>`。组件挂载时会重新检查初始地址，以便处理水合前发生的加载错误。加载失败时会移除 Logo、底板和裁剪路径。更换 `src` 或 `crossOrigin` 可以重试。
 
-Canvas 在等待图片加载时会先绘制完整的二维码，解码成功后再添加 Logo。图片地址和跨域模式不变时，组件会复用已解码的像素。新请求会取消旧请求，卸载组件时也会取消请求。加载失败时二维码仍然可见。
+Canvas 等待图片加载时会先绘制完整的二维码。`src` 和 `crossOrigin` 不变时，组件会复用进行中的请求或已解码的像素，并应用最新样式。加载失败时二维码仍然可见，修改样式不会触发重试。要重试，可以更换图片地址或跨域模式、移除后重新添加 Logo，或重新挂载组件。更换图片地址或卸载组件会取消进行中的请求。
 
-Vue 通过 `@logo-error="handleError"`、React 通过 `onLogoError={handleError}` 处理异步图片错误。两者都会收到 `QRError`，错误码通常为 `LOGO_LOAD_FAILED`。同步校验错误由框架的常规错误机制处理。出现 `LOGO_OVERLAP` 时，缩小、移动或移除 Logo 和底板，避开保留区域。
+Vue 模板使用 `@logo-error="handleError"`，React 和 Vue 3 TSX 使用 `onLogoError={handleError}`。处理函数会收到 `QRError`，错误码通常为 `LOGO_LOAD_FAILED`。同步校验错误由框架的常规错误机制处理。出现 `LOGO_OVERLAP` 时，移动、缩小或移除 Logo 和底板，避开保留区域。
 
 <a name="section-9"></a>
 

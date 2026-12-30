@@ -65,6 +65,7 @@ test('binary views only encode their own bytes and are never retained', () => {
     Uint8Array.of(13, 0, 255, 1, 10).subarray(1, 4),
     Buffer.from('A012Z').subarray(1, 4),
     runInNewContext('new Uint8Array([0, 42, 254])'),
+    Object.assign(Uint8Array.of(1, 2, 3), { *[Symbol.iterator]() { yield 99 } }),
   ]) {
     const before = new Uint8Array(data)
     const qr = encode(data)
@@ -93,6 +94,7 @@ test('invalid inputs, forced modes and options fail with stable codes', () => {
   for (const value of [
     null, undefined, 42, {}, [], '', '\uD800', '\uDC00', 'a\uD800x', '\uDC00\uD800',
     new Uint8Array(), new Int8Array(2), new Uint8ClampedArray(2), new DataView(new ArrayBuffer(2)),
+    Object.defineProperty(new Uint8Array(), 'length', { value: 1 }),
   ]) fails('INVALID_INPUT', value)
   for (const version of [null, 0, -1, 1.1, 41, NaN, Infinity, '1']) fails('INVALID_OPTION', '1', { version })
   for (const mask of [null, -1, 0.5, 8, NaN, Infinity, '1']) fails('INVALID_OPTION', '1', { mask })

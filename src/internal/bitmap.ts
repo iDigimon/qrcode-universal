@@ -7,7 +7,7 @@ export function rgb(color: Color): number[] {
 }
 
 /** Paint into one physical scanline, possibly a cropped Canvas ImageData row. */
-export function logoPainter({ logo, origin, scale }: Layout) {
+export function logoPainter({ logo, origin, scale }: Layout, snapshot = false) {
   if (!logo) return () => {}
   const { src, plate } = logo
   const paper = plate && rgb(plate.fill)
@@ -16,12 +16,33 @@ export function logoPainter({ logo, origin, scale }: Layout) {
   const centerY = origin + logo.y * scale + boxH / 2
   const radius = logo.borderRadius * scale
 
-  // Center the uncropped source in the box. Sample at pixel centers.
-  const zoom = Math.min(boxW / src.width, boxH / src.height)
-  const left = centerX - src.width * zoom / 2
-  const top = centerY - src.height * zoom / 2
-  const right = Math.ceil(left + src.width * zoom - 0.5)
-  const first = Math.ceil(left - 0.5)
+  // Apply the same half-open pixel-center bounds on both axes. Floating-point
+  // division by the zoom can round an exclusive edge into the last source row.
+  const { width, height, data: source } = src
+  const spanX = Math.min(boxW, boxH * width / height)
+  const spanY = Math.min(boxH, boxW * height / width)
+  const left = centerX - spanX / 2, top = centerY - spanY / 2
+  const firstX = Math.ceil(left - 0.5), firstY = Math.ceil(top - 0.5)
+  const lastX = Math.ceil(centerX + spanX / 2 - 0.5), lastY = Math.ceil(centerY + spanY / 2 - 0.5)
+  const column = (x: number) => Math.max(0, Math.min(width - 1, Math.floor((x + 0.5 - left) * width / spanX)))
+  const line = (y: number) => Math.max(0, Math.min(height - 1, Math.floor((y + 0.5 - top) * height / spanY)))
+
+  // A deferred PNG needs stable pixels. When shrinking, keep just the samples
+  // used by the output, so a large source and a small logo need no full copy.
+  const sampled = snapshot && spanX < width
+  const stride = sampled ? lastX - firstX : width
+  let data = source
+  if (sampled) {
+    data = new Uint8Array(4 * stride * (lastY - firstY))
+    let i = 0
+    for (let y = firstY; y < lastY; y++) {
+      const offset = line(y) * width
+      for (let x = firstX; x < lastX; x++) {
+        const p = 4 * (offset + column(x))
+        for (let c = 0; c < 4; c++) data[i++] = source[p + c]
+      }
+    }
+  } else if (snapshot) data = new Uint8Array(data)
 
   return (row: Uint8Array | Uint8ClampedArray, y: number, channels: 3 | 4, offsetX = 0) => {
     const endX = offsetX + row.length / channels
@@ -35,23 +56,23 @@ export function logoPainter({ logo, origin, scale }: Layout) {
       }
     }
 
-    const sy = Math.floor((y + 0.5 - top) / zoom)
-    if (sy < 0 || sy >= src.height) return
+    if (y < firstY || y >= lastY) return
+    const sy = sampled ? y - firstY : line(y)
     const dy = Math.max(0, Math.abs(y + 0.5 - centerY) - boxH / 2 + radius)
-    const end = Math.min(endX, right)
-    for (let x = Math.max(offsetX, first); x < end; x++) {
+    const end = Math.min(endX, lastX)
+    for (let x = Math.max(offsetX, firstX); x < end; x++) {
       const dx = Math.max(0, Math.abs(x + 0.5 - centerX) - boxW / 2 + radius)
       if (dx * dx + dy * dy > radius * radius) continue
-      const sx = Math.min(src.width - 1, Math.floor((x + 0.5 - left) / zoom))
-      const s = 4 * (sy * src.width + sx)
+      const sx = sampled ? x - firstX : column(x)
+      const s = 4 * (sy * stride + sx)
       const d = (x - offsetX) * channels
-      const alpha = src.data[s + 3]
+      const alpha = data[s + 3]
       if (!alpha) continue
       // Source-over, both input and output store non-premultiplied channels.
       const remaining = (255 - alpha) * (channels === 4 ? row[d + 3] / 255 : 1)
       const total = alpha + remaining
       for (let c = 0; c < 3; c++) {
-        row[d + c] = Math.round((src.data[s + c] * alpha + row[d + c] * remaining) / total)
+        row[d + c] = Math.round((data[s + c] * alpha + row[d + c] * remaining) / total)
       }
       if (channels === 4) row[d + 3] = Math.round(total)
     }

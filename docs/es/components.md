@@ -177,11 +177,11 @@ Vincula `qr` con `:value="qr"` en Vue o `value={qr}` en JSX. Vuelve a calcular l
 - `excavate` vale `true` por defecto. Añade un fondo con un margen interior `padding` de 1 por cada lado. `borderRadius` vale 0 por defecto y no puede superar la mitad del lado más corto.
 - `crossOrigin` admite `anonymous` o `use-credentials`. Canvas usa `anonymous` por defecto. Para leer los píxeles de una imagen de otro origen, el servidor que la aloja debe permitir ese acceso.
 
-SVG utiliza un elemento `<image>` para las URL e incrusta un PNG cuando recibe píxeles. Si la imagen falla después del montaje, el componente SVG retira el logotipo, el fondo y el trazado de recorte. Cambia `src` o `crossOrigin` para volver a intentarlo.
+`QRCodeSVG` incrusta los píxeles como PNG. Si recibe una URL, genera un elemento `<image>` incluso en SSR y vuelve a comprobar la URL inicial al montarse para detectar fallos anteriores a la hidratación. En caso de error, retira el logotipo, el fondo y el trazado de recorte. Cambia `src` o `crossOrigin` para volver a intentarlo.
 
-Canvas dibuja el código completo mientras se carga la imagen. Solo añade el logotipo al terminar la decodificación y reutiliza los píxeles si la URL y el modo CORS siguen siendo los mismos. Cancela las solicitudes pendientes cuando se sustituyen o al desmontar el componente. Si falla la carga, el código sigue visible.
+Canvas dibuja el código completo mientras se carga la imagen. Si `src` y `crossOrigin` no cambian, reutiliza la solicitud en curso o los píxeles decodificados y aplica el estilo más reciente. Si la carga falla, el código sigue visible y cambiar el estilo no repite la solicitud. Para reintentar, cambia la URL o el modo CORS, quita y vuelve a añadir el logotipo o monta de nuevo el componente. Cambiar la URL o desmontar el componente cancela la solicitud pendiente.
 
-Gestiona los errores asíncronos de imagen con `@logo-error="handleError"` en Vue o `onLogoError={handleError}` en React. Ambos reciben un `QRError`, normalmente con el código `LOGO_LOAD_FAILED`. Los errores de validación síncronos siguen el mecanismo habitual del framework. En caso de `LOGO_OVERLAP`, reduce, mueve o elimina el logotipo y su fondo para dejar libres los patrones reservados.
+Usa `@logo-error="handleError"` en las plantillas de Vue u `onLogoError={handleError}` en React y en TSX con Vue 3. El controlador recibe un `QRError`, normalmente con el código `LOGO_LOAD_FAILED`. Los errores de validación síncronos siguen el mecanismo habitual del framework. En caso de `LOGO_OVERLAP`, mueve, reduce o elimina el logotipo y su fondo para dejar libres los patrones reservados.
 
 <a name="section-9"></a>
 

@@ -177,11 +177,11 @@ const png = await toPNG(qr, { size: 592 })
 - `excavate` 預設為 `true`，會加上底板，每側的 `padding` 預設為 1。`borderRadius` 預設為 0，最大值為短邊長度的一半。
 - `crossOrigin` 接受 `anonymous` 或 `use-credentials`。Canvas 預設使用 `anonymous`。載入跨來源圖片時，圖片伺服器須允許跨來源讀取像素。
 
-SVG 會將圖片網址寫入 `<image>`。若提供像素資料，則會內嵌 PNG。元件掛載後若發生圖片載入錯誤，SVG 會移除標誌、底板和裁切路徑。變更 `src` 或 `crossOrigin` 即可重試。
+`QRCodeSVG` 將像素資料內嵌為 PNG。若提供圖片網址，伺服器端渲染時也會輸出 `<image>`。元件掛載時會重新檢查初始網址，以便處理水合前發生的載入錯誤。載入失敗時會移除標誌、底板和裁切路徑。變更 `src` 或 `crossOrigin` 即可重試。
 
-Canvas 在等待圖片載入時會先繪製完整的 QR Code，解碼成功後才加上標誌。若圖片網址與跨來源模式都沒變，元件會重複使用已解碼的像素。新的請求會取消先前的請求，元件卸載時也會取消進行中的請求。載入失敗時仍會顯示 QR Code。
+Canvas 等待圖片載入時會先繪製完整的 QR Code。`src` 和 `crossOrigin` 不變時，元件會重複使用進行中的請求或已解碼的像素，並套用最新樣式。載入失敗時仍會顯示 QR Code，變更樣式不會觸發重試。若要重試，可以變更圖片網址或跨來源模式、移除再加回標誌，或重新掛載元件。變更網址或卸載元件會取消進行中的請求。
 
-Vue 使用 `@logo-error="handleError"`、React 使用 `onLogoError={handleError}` 處理非同步圖片錯誤。兩者都會收到 `QRError`，錯誤碼通常為 `LOGO_LOAD_FAILED`。同步驗證錯誤由框架的一般錯誤處理機制接手。若出現 `LOGO_OVERLAP`，請縮小、移動或移除標誌和底板，避開保留區域。
+Vue 範本使用 `@logo-error="handleError"`，React 和 Vue 3 TSX 使用 `onLogoError={handleError}`。處理函式會收到 `QRError`，錯誤碼通常為 `LOGO_LOAD_FAILED`。同步驗證錯誤由框架的一般錯誤處理機制接手。若出現 `LOGO_OVERLAP`，請移動、縮小或移除標誌和底板，避開保留區域。
 
 <a name="section-9"></a>
 

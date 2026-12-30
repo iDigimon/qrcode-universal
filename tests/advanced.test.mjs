@@ -2,8 +2,11 @@ import { strict as assert } from 'node:assert'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import zxing from '@zxing/library'
+import jsQR from 'jsqr'
+import { PNG } from 'pngjs'
 import { encode, QRError } from 'qrcode-universal/core'
 import { encodeKanji, encodeOptimized } from 'qrcode-universal/advanced'
+import { toPNG } from 'qrcode-universal/png'
 
 const decoder = new zxing.QRCodeReader().getDecoder()
 const indicators = { numeric: 1, alphanumeric: 2, byte: 4, kanji: 8 }
@@ -75,6 +78,37 @@ test('optimization saves a version and charges UTF-8 ECI only on the first non-A
   assert.deepEqual(inspect(encodeOptimized(kanji), kanji).modes, [8])
 })
 
+test('automatic Kanji preserves text across ZXing and jsQR Shift_JIS mappings', async () => {
+  for (const [value, modes] of [
+    ['東京①～', [8, 7, 4]],
+    ['＼～∥－￠￡￢', [7, 4]],
+    ['①Ⅰ㍉㈱⊿', [7, 4]],
+    ['Ａ－１', [7, 4]],
+    ['漢字茗荷　あ', [8]],
+  ]) {
+    const qr = encodeOptimized(value)
+    assert.deepEqual(inspect(qr, value).modes, modes)
+    const png = await toPNG(qr, { size: (qr.size + 8) * 8 })
+    const { data, width, height } = PNG.sync.read(Buffer.from(png))
+    assert.equal(jsQR(new Uint8ClampedArray(data), width, height)?.data, value)
+  }
+  // Explicit Kanji still accepts the host's full repertoire.
+  assert.deepEqual(inspect(encodeKanji('東京①～'), '東京①～').modes, [8])
+})
+
+test('kanji: false leaves numeric and alphanumeric segments available and accounts for ECI', () => {
+  const value = '東京12345678901234567890CODE-ABCDE漢字'
+  const qr = encodeOptimized(value, { kanji: false })
+  assert.deepEqual(inspect(qr, value).modes, [7, 4, 1, 2, 4])
+  const short = '東京東京東京'
+  assert.equal(encodeOptimized(short, { version: 1, kanji: true }).mode, 'kanji')
+  assert.throws(() => encodeOptimized(short, { version: 1, kanji: false }), { code: 'DATA_TOO_LONG' })
+  assert.equal(encodeOptimized(short, { kanji: false }).version, 2)
+  for (const kanji of [null, 0, 'false', {}]) {
+    assert.throws(() => encodeOptimized('A', { kanji }), { code: 'INVALID_OPTION' })
+  }
+})
+
 // Independent short-input oracle: enumerate every possible segment endpoint.
 // The Kanji set below is specific to the test alphabet.
 function minimum(text, version) {
@@ -138,6 +172,8 @@ test('a host without Shift_JIS still supports optimized UTF-8', () => {
   execFileSync(process.execPath, ['--input-type=module', '--eval', [
     "import assert from 'node:assert/strict'",
     "import { encodeKanji, encodeOptimized } from 'qrcode-universal/advanced'",
+    "globalThis.TextDecoder = class { constructor() { throw new Error('Unexpected Shift_JIS initialization') } }",
+    "assert.equal(encodeOptimized('東京', { kanji: false }).mode, 'byte')",
     'globalThis.TextDecoder = undefined',
     "assert.equal(encodeOptimized('東京').mode, 'byte')",
     "assert.throws(() => encodeKanji('東京'), { code: 'INVALID_OPTION' })",

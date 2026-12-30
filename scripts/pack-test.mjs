@@ -18,7 +18,10 @@ const matrix = {
   plain: {},
   vue2: { vue: '2.7.16' },
   vue3: { vue: '3.5.22' },
-  react18: { react: '18.3.1', '@types/react': '18.3.20' },
+  // Vue 3.2.0's own VNode declaration fails the stricter generic constraints
+  // introduced after TS 4.7. Use the first NodeNext compiler for this extra peer.
+  vue3min: { vue: '3.2.0', '@vue/server-renderer': '3.2.0', typescript: '4.7.4' },
+  react18: { react: '18.3.1', 'react-dom': '18.3.1', '@types/react': '18.3.20' },
   react19: { react: '19.1.1', '@types/react': '19.1.16' },
 }
 
@@ -31,9 +34,9 @@ try {
     write('package.json', JSON.stringify({ private: true, type: 'module',
       dependencies: { 'qrcode-universal': 'file:../qrcode-universal.tgz', ...deps } }))
     run(cwd, pnpm, 'install', '--ignore-scripts', '--reporter=silent')
-    const adapter = name === 'plain' ? '' : name.startsWith('vue') ? name : 'react'
+    const adapter = name === 'plain' ? '' : deps.react ? 'react' : name === 'vue2' ? 'vue2' : 'vue3'
     const common = ['','/core','/svg','/canvas','/png','/browser','/worker','/advanced']
-    const paths = [...common, ...(adapter ? ['/' + adapter] : []), ...(name === 'vue3' ? ['/vue'] : [])]
+    const paths = [...common, ...(adapter ? ['/' + adapter] : []), ...(adapter === 'vue3' ? ['/vue'] : [])]
     write('check.mjs', `
       import assert from 'node:assert/strict'
       import {createRequire} from 'node:module'
@@ -59,6 +62,8 @@ try {
         assert.equal(typeof api['/png'].toPNGStream, 'function')
         assert.equal(api['/advanced'].encodeKanji('東京').mode, 'kanji')
         const qr = api[''].encode('二维码🚀', {ecl:'H'})
+        assert.equal(api['/advanced'].encodeOptimized('東京', { kanji: false }).mode, 'byte')
+        assert.equal(api[''].checkLogoPlacement(qr, { width: 3 }), undefined)
         const logo = {src:{width:1, height:1, data:Uint8Array.of(0,64,128,255)}, width:3}
         assert.match(api['/svg'].toSVG(qr), /^<svg /)
         assert(api['/svg'].toSVG(qr, {logo}).includes('data:image/png;base64,'))
@@ -85,27 +90,62 @@ try {
       const props: UI.QRCodeSVGProps = {value: qr, size: 200}
       const svg = UI.QRCodeSVG
       const canvas = UI.QRCodeCanvas
-      ${name === 'vue3' ? "import { QRCodeSVG } from 'qrcode-universal/vue'" : ''}
+      ${adapter === 'vue3' ? "import { QRCodeSVG } from 'qrcode-universal/vue'" : ''}
     ` : ''
     const code = `
       import * as QR from 'qrcode-universal'
       import {encode} from 'qrcode-universal/core'
       import {toSVG} from 'qrcode-universal/svg'
       import {toPNG, toPNGStream} from 'qrcode-universal/png'
-      import {encodeOptimized} from 'qrcode-universal/advanced'
+      import {encodeOptimized, type OptimizeOptions} from 'qrcode-universal/advanced'
       import {drawCanvas} from 'qrcode-universal/canvas'
       const qr: QR.QRMatrix = encode('hello', {ecl:'H'})
+      // @ts-expect-error The public accessor is frozen together with the matrix
+      qr.get = () => false
+      const box: QR.LogoPlacementOptions = { width: 1 }
+      const checked: void = QR.checkLogoPlacement(qr, box)
+      const opts: OptimizeOptions = { kanji: false }
       const markup: string = toSVG(qr)
       const bytes: Promise<Uint8Array> = toPNG(qr)
-      const stream: AsyncIterable<Uint8Array> = toPNGStream(encodeOptimized('123ABC'))
+      const stream: AsyncIterable<Uint8Array> = toPNGStream(encodeOptimized('123ABC', opts))
       const draw: typeof QR.drawCanvas = drawCanvas
       ${adapterTypes}
     `
     write('types.mts', code)
     write('types.cts', code)
     const args = ['--noEmit', '--strict', '--lib', adapter ? 'es2020,dom' : 'es2020', '--target', 'es2020']
-    run(cwd, process.execPath, tsc, ...args, '--module', 'NodeNext', 'types.mts', 'types.cts')
-    run(cwd, process.execPath, tsc, ...args, '--module', 'esnext', '--moduleResolution', 'bundler', 'types.mts')
+    const jsx = []
+    if (adapter === 'vue3' || adapter === 'react') {
+      const paths = adapter === 'react' ? ['react'] : ['vue3', 'vue']
+      for (const path of paths) {
+        const file = path + '.tsx'
+        jsx.push(file)
+        write(file, `
+          import { QRCodeSVG, QRCodeCanvas } from 'qrcode-universal/${path}'
+          import type { QRError } from 'qrcode-universal'
+          const report = (error: QRError) => console.log(error.code)
+          const svg = <QRCodeSVG value="A" onLogoError={report} />
+          const canvas = <QRCodeCanvas value="A" ssr="svg" onLogoError={report} />
+          // @ts-expect-error The event carries a QRError
+          const badCanvas = <QRCodeCanvas value="A" onLogoError={(error: number) => alert(error)} />
+          // @ts-expect-error SVG reports the same payload
+          const badSVG = <QRCodeSVG value="A" onLogoError={(error: number) => alert(error)} />
+        `)
+      }
+      if (adapter === 'react') args.push('--jsx', 'react-jsx')
+      else if (name === 'vue3') args.push('--jsx', 'preserve', '--jsxImportSource', 'vue')
+      else args.push('--jsx', 'preserve') // Vue 3.2 uses its global JSX namespace
+    }
+    const compiler = deps.typescript ? join(cwd, 'node_modules/typescript/bin/tsc') : tsc
+    run(cwd, process.execPath, compiler, ...args, '--module', 'NodeNext', 'types.mts', 'types.cts', ...jsx)
+    if (!deps.typescript) {
+      run(cwd, process.execPath, tsc, ...args, '--module', 'esnext', '--moduleResolution', 'bundler', 'types.mts', ...jsx)
+    }
+    if (process.argv.includes('--browser') && (name === 'vue3min' || name === 'react18')) {
+      const { checkPackedHydration } = await import('./hydration/packed.mjs')
+      await checkPackedHydration(cwd, adapter)
+      console.log(name, 'installed package SSR, hydration and update passed')
+    }
     if (!adapter) {
       // Language links should also work in the installed package, without a checkout.
       const packageRoot = join(cwd, 'node_modules/qrcode-universal')

@@ -41,14 +41,16 @@ Importa `encode` desde la raíz del paquete o desde `qrcode-universal/core`. El 
 
 El módulo `/advanced` exporta `encodeOptimized(text, options?)`, `encodeKanji(text, options?)` y el tipo `AdvancedOptions = Omit<EncodeOptions, 'mode'>`. Ambas funciones requieren una cadena y rechazan la propiedad `mode`, incluso si se especifica `mode: 'auto'`.
 
+Para `encodeOptimized`, el tipo exportado `OptimizeOptions` amplía `AdvancedOptions` con `kanji?: boolean` (`true` de forma predeterminada).
+
 ```ts
 import { encode, type EncodeOptions, type Input, type QRMatrix } from 'qrcode-universal/core'
-import { encodeOptimized, type AdvancedOptions } from 'qrcode-universal/advanced'
+import { encodeOptimized, type OptimizeOptions } from 'qrcode-universal/advanced'
 
 const value: Input = '00042'
 const options: EncodeOptions = { ecl: 'M', mode: 'numeric', mask: 'auto' }
 const qr: QRMatrix = encode(value, options)
-const advanced: AdvancedOptions = { ecl: 'M', version: 1 }
+const advanced: OptimizeOptions = { ecl: 'M', version: 1 }
 const compact: QRMatrix = encodeOptimized('01234567890x01234567890', advanced)
 ```
 
@@ -156,9 +158,12 @@ const plain = encode(text)
 const compact = encodeOptimized(text)
 console.log(plain.mode, plain.version) // byte 2
 console.log(compact.mode, compact.version) // mixed 1
+console.log(encodeOptimized('東京①～', { kanji: false }).mode) // byte
 ```
 
 La `x` minúscula hace que el codificador estándar use un solo segmento de bytes. Dos segmentos numéricos a ambos lados de un segmento de un byte ocupan solo 122 bits y caben en la versión 1-M. Si hay varios segmentos de datos, `mode` vale `'mixed'`. Si hay uno solo, indica el modo utilizado. El indicador ECI 26 aparece una sola vez, antes del primer segmento de bytes con caracteres ajenos a ASCII.
+
+Los lectores interpretan de distinta manera algunos caracteres de Shift_JIS. De forma predeterminada, `encodeOptimized` usa UTF-8 para las extensiones como `①` y los símbolos ambiguos como `～`. Usa `kanji: false` para excluir todos los segmentos de kanji. El codificador sigue optimizando los segmentos numéricos y alfanuméricos. UTF-8 puede requerir una versión superior.
 
 <a name="section-7"></a>
 
@@ -174,6 +179,8 @@ console.log(qr.mode, qr.version) // kanji 1
 ```
 
 Si combinas varios sistemas de escritura o tu plataforma carece de soporte para Shift_JIS, usa `encodeOptimized`. Descarta los segmentos kanji que no estén disponibles y puede seguir codificando texto Unicode en UTF-8.
+
+`encodeKanji` usa todas las correspondencias disponibles en la plataforma. Si el texto contiene extensiones o símbolos ambiguos, comprueba el resultado en los lectores de destino.
 
 <a name="section-8"></a>
 

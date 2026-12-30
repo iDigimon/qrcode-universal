@@ -104,6 +104,8 @@ L’option `compression: 'auto'` utilise la compression deflate native si `Compr
 
 `toPNGStream` renvoie un générateur asynchrone qui valide les paramètres à la première lecture. Lisez tous les blocs dans l’ordre pour obtenir un seul PNG complet. Quitter la boucle `for await` avant la fin annule la compression en cours. En cas d’erreur ou d’arrêt prématuré, supprimez les données partielles.
 
+Les tableaux de pixels du logo peuvent provenir d’une autre iframe. `toPNG` lit les pixels dès l’appel et `toPNGStream` au premier appel à `next()`. Dès le retour de cet appel, vous pouvez réutiliser le tableau source sans attendre la fin de la compression.
+
 <a name="section-5"></a>
 
 ## Canvas et rapport de pixels de l’appareil
@@ -146,17 +148,23 @@ SVG accepte une URL ou des pixels décodés dans `logo.src`. L’URL reste une r
 
 Pour essayer cet exemple dans le navigateur, placez `mark.svg` dans le même répertoire que la page. `loadLogo` décode le fichier dans un Canvas distinct. `crossOrigin` vaut `'anonymous'` par défaut. Pour une requête avec authentification, utilisez `'use-credentials'` et assurez-vous que le serveur autorise la requête via CORS. Appelez `controller.abort()` pour annuler un chargement en cours. Si le SVG référence une image externe, `logo.crossOrigin` définit l’attribut de cette image.
 
+Importez `checkLogoPlacement(qr, options?)` et le type `LogoPlacementOptions` depuis `qrcode-universal`. La fonction vérifie le cadre et son fond de manière synchrone, sans télécharger ni décoder d’image. Elle renvoie `void` en cas de succès. En cas d’échec, elle lève une `QRError` de code `INVALID_INPUT` pour une matrice invalide, `INVALID_OPTION` pour une géométrie incorrecte ou `LOGO_OVERLAP` pour un chevauchement ou un dépassement des limites.
+
 ```js
-import { encode, toPNG, toSVG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toPNG, toSVG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
+
+const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
+const placement = { width: 5, padding: 1, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 
 const controller = new AbortController()
 const src = await loadLogo('./mark.svg', {
   signal: controller.signal,
   crossOrigin: 'anonymous',
 })
-const qr = encode('https://example.org/', { version: 3, ecl: 'H' })
-const logo = { src, width: 5, padding: 1, borderRadius: 1 }
+const logo = { ...placement, src }
+
 const png = await toPNG(qr, { size: 296, logo })
 const svg = toSVG(qr, { size: 296, logo, idPrefix: 'badge-42' })
 ```
@@ -182,13 +190,13 @@ Le cadre du logo se mesure en **modules**. L’image source est centrée dans ce
 
 | Option | Valeurs par défaut et limites |
 | --- | --- |
-| `width`, `height` | Entiers strictement positifs. Si une seule dimension est définie, elle s’applique aux deux côtés. En l’absence de dimensions, chaque côté mesure `2 * Math.ceil(qr.size / 20) - 1`. |
+| `width`, `height` | Entiers strictement positifs. Une seule dimension fixe les deux côtés. Les dimensions indiquées ne sont jamais réduites. Si vous omettez les deux, le côté mesure `2 * Math.ceil(qr.size / 20) - 1` par défaut. En version 1, il mesure 1 si `x` et `y` sont omis, le fond est activé et `padding` est strictement positif. |
 | `x`, `y` | Position du coin supérieur gauche par rapport au code, hors marge. Le logo est centré par défaut. Les décalages fractionnaires sont permis. |
 | `excavate` | `true` ajoute un fond opaque de couleur `light`, blanc si le fond du code est transparent. `false` superpose directement l’image en ignorant la marge interne. |
 | `padding` | Marge interne de 1 par côté par défaut, toujours positive ou nulle. Le fond du logo s’étend jusqu’aux limites extérieures des modules concernés. |
 | `borderRadius` | Rayon de 0 par défaut, compris entre 0 et la moitié du plus petit côté du cadre. |
 
-Le cadre et son fond doivent rester entièrement dans le code et éviter tous les modules fonctionnels, même clairs. Un logo centré peut recouvrir un repère d’alignement, notamment en version 7. Déplacez-le, réduisez-le ou retirez-le. Pour un code avec logo, commencez par `ecl: 'H'` et vérifiez la lecture de l’image à sa taille réelle d’affichage ou d’impression.
+Le cadre et son fond doivent rester entièrement dans le code et éviter tous les modules fonctionnels, même clairs. En version 7, même un logo centré d’un seul module recouvre un repère d’alignement. Déplacez-le ou retirez-le. Pour un code avec logo, commencez par `ecl: 'H'` et vérifiez la lecture de l’image à sa taille réelle d’affichage ou d’impression.
 
 <a name="section-8"></a>
 

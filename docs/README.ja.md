@@ -36,6 +36,8 @@ pnpm example:browser
 
 Vite が表示する URL を開くと、グラデーション、ロゴ、誤り訂正レベルを変更できます。3 種類のプレビューを切り替えたり、画像をダウンロードしたりできます。
 
+中央のロゴを有効にすると、画像の相対パスまたは HTTPS URL を指定できます。幅、高さ、角丸の半径、余白は QR コードのモジュール単位で設定します。下地を非表示にすると、余白も無効になります。クロスオリジンモードの既定値は `anonymous` です。別のオリジンから画像を読み込むには、画像サーバー側で CORS による許可が必要です。
+
 `pnpm example:node` は `examples/output/` に SVG、通常の PNG、ストリームで書き出した PNG を保存します。ローカルのビルドを別のプロジェクトで試すには、まず `pnpm pack` でパッケージを作成し、利用先で `pnpm add /path/to/qrcode-universal-0.2.0.tgz` を実行します。レジストリへの公開は不要です。
 
 ## 1 つのマトリックスから 3 形式に出力する
@@ -72,7 +74,7 @@ CommonJS では `const { encode, toSVG } = require('qrcode-universal')` と書�
 
 | パス | 主なエクスポート |
 | --- | --- |
-| `qrcode-universal` | `encode`、`toSVG`、`toPNG`、`drawCanvas`、`QRError`、共通の型 |
+| `qrcode-universal` | `encode`、`toSVG`、`toPNG`、`drawCanvas`、`checkLogoPlacement`、`LogoPlacementOptions`、`QRError`、共通の型 |
 | `qrcode-universal/core` | `encode`、`QRError`、エンコード関連の型 |
 | `qrcode-universal/advanced` | `encodeOptimized` は複数のモードを組み合わせて自動分割、`encodeKanji` は漢字モードを指定してエンコード |
 | `qrcode-universal/svg` | `toSVG`、`getSVGParts` |
@@ -108,32 +110,37 @@ Vue 2 では `qrcode-universal/vue2` からインポートし、利用側の `co
 
 サーバーサイドレンダリング（SSR）には SVG を推奨します。Canvas はデフォルトではクライアント側でのみ描画します。`ssr="svg"` を指定すると、Canvas の描画が終わるまで、初期画面に読み取り可能な SVG が表示されます。
 
+`QRCodeSVG` はサーバー側で出力する HTML に外部ロゴの URL を残し、マウント時に再確認してハイドレーション前の読み込み失敗を検出します。Canvas はスタイルを変更しても、進行中のリクエストや読み込み済みの画像を再利用し、失敗したリクエストは再試行しません。失敗後に再試行するには、`src` か `crossOrigin` を変更するか、ロゴを一度外して戻すか、コンポーネントを再マウントします。エラーは React と Vue 3 の TSX では `onLogoError`、Vue のテンプレートでは `logo-error` で処理します。
+
 ### スタイルとロゴ
 
 ```js
-import { encode, toSVG, toPNG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toSVG, toPNG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
 
 const qr = encode('https://example.org/', { ecl: 'H' })
+const placement = { width: 5, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 const options = {
   size: 296,
   gradient: { type: 'radial', startColor: '#005948', endColor: '#0c2456' },
-  logo: { src: await loadLogo('/mark.svg'), width: 5, borderRadius: 1 }
+  logo: { ...placement, src: await loadLogo('/mark.svg') }
 }
 const svg = toSVG(qr, { ...options, idPrefix: 'ticket-42' })
 const png = await toPNG(qr, options)
 ```
 
-SVG でグラデーションや角丸のクリッピングを使う場合、再描画しても変わらず、ページ内で一意になる `idPrefix` を指定してください。SVG とコンポーネントでは、同一サイト内の相対パスまたは HTTPS の画像 URL を指定できます。オフラインでも使える画像を出力するには、デコード済みの RGBA8 ピクセルデータを `{ width, height, data }` の形式で渡します。Node.js ではアプリケーション側でピクセルデータを用意してください。ライブラリが自動でネットワークに接続することはありません。Canvas コンポーネントでロゴの非同期読み込みに失敗した場合は、React の `onLogoError` または Vue の `logo-error` で処理できます。
+SVG でグラデーションや角丸のクリッピングを使う場合、再描画しても変わらず、ページ内で一意になる `idPrefix` を指定してください。SVG とコンポーネントでは、同一サイト内の相対パスまたは HTTPS の画像 URL を指定できます。オフラインでも使える画像を出力するには、デコード済みの RGBA8 ピクセルデータを `{ width, height, data }` の形式で渡します。Node.js ではアプリケーション側でピクセルデータを用意してください。ライブラリが自動でネットワークに接続することはありません。
 
-ロゴの位置とサイズは QR コードの 1 マス（モジュール）を単位に指定します。ロゴの背景にはデフォルトで上下左右に 1 モジュールずつ余白が付きます。位置検出パターンや位置合わせパターンなどの予約領域に重なると `LOGO_OVERLAP` が発生します。その場合はロゴを小さくするか、移動または削除してください。ロゴを使うときは誤り訂正レベル H を明示し、実機で読み取りを確認することを推奨します。グラデーションの両端の色は、いずれも背景と十分なコントラストが得られるように選びます。
+画像の読み込み前に `checkLogoPlacement` でロゴと背景の配置をモジュール単位で確認できます。背景の余白は上下左右に各 1 モジュールがデフォルトです。バージョン 1 で `x` と `y` を省略し、背景に余白を付けると、中央のロゴの既定サイズは 1 × 1 モジュールになります。指定したサイズは自動縮小されません。予約領域に重なると `LOGO_OVERLAP` が発生します。バージョン 7 は中央に位置合わせパターンがあるため、ロゴを移動または削除してください。誤り訂正レベル H を使い、グラデーションの両端と背景のコントラストを十分に確保して、実機で読み取りを確認してください。
 
 ### エンコードと描画のオプション
 
 - `encode` のデフォルトは `ecl: 'M'` です。内容に応じて数字、英数字、バイトのいずれかのモードで 1 つのセグメントにエンコードし、データが収まる最小のバージョンを選び、すべてのマスクを比較します。`version` は 1～40、`mask` は 0～7 の範囲で指定できます。ASCII 以外の文字を含むテキストには UTF-8 と ECI 26 を使います。バイト列はそのままエンコードします。
-- `encodeOptimized` は動的計画法でセグメントの分割を決めます。Shift_JIS 非対応の環境では漢字モードを候補から外します。この環境で `encodeKanji` を呼ぶとエラーになります。
+- `encodeOptimized` は動的計画法でセグメントの分割を決めます。`①` などの Shift_JIS 拡張文字や `～` などの対応があいまいな記号には UTF-8 を使います。`kanji: false` を指定すると、数字と英数字の最適化を維持したまま漢字モードを無効にできます。Shift_JIS 非対応の環境では自動で漢字モードを除外し、`encodeKanji` を呼ぶとエラーになります。
 - `size` のデフォルトは余白（クワイエットゾーン）を含めて 256 ピクセルです。`margin` は最低 4 モジュール、画像の一辺は最大 4096 ピクセルです。デフォルトの前景色は黒、背景色は白です。`dark` と `light` は 6 桁の 16 進 RGB で指定し、`light` には `transparent` も使えます。
 - `toPNG` は常に Promise を返します。標準では実行環境の圧縮機能を使い、利用できなければ JavaScript で処理します。`compression: 'store'` を指定すると、常に非圧縮ブロックを使います。`toPNGStream` が返す非同期イテレーターは Node.js の `pipeline` に直接渡せます。
+- `toPNG` は呼び出し時に、`toPNGStream` は最初の `next()` 呼び出し時にロゴのピクセルデータを読み取ります。その後は元のデータを再利用できます。
 - `drawCanvas` の `pixelRatio` はデフォルトで 1 です。フレームワークのコンポーネントは、マウント後にデバイスのピクセル比を取得します。`path2D` は標準で自動検出されます。`'off'` で無効にするか、互換性のあるパスを返すファクトリー関数を渡せます。Node.js で描画する場合は、互換性のある 2D Canvas を用意してください。
 - エンコードや描画のエラーは `QRError.code` で判別できます。容量超過は `DATA_TOO_LONG`、描画領域の不足は `INVALID_SIZE`、SVG の参照に必要な ID 接頭辞の指定漏れは `SVG_ID_REQUIRED` です。非同期処理のエラーは Promise またはイテレーターを通じて通知されます。
 
@@ -153,6 +160,8 @@ await pipeline(toPNGStream(qr, { size: 580 }), createWriteStream('ticket.png'))
 
 ブラウザーで複数の QR コードをまとめて生成するには、`qrcode-universal/worker` を使います。専用の Worker ファイルで `installQRWorker(self)` を実行し、メインスレッドで Worker のインスタンスを `createQRWorker` に渡します。`client.generate({ value, format: 'png' }, signal)` は PNG のバイト列を返します。`'svg'` を選ぶと文字列が返ります。処理が終わったら `client.close()` でスレッドを終了します。
 
+`generate` は入力とロゴのピクセルデータについて、各ビューの範囲内のバイトだけをコピーします。`SharedArrayBuffer` のビューも対象です。呼び出し中は他のスレッドからの書き込みを停止してください。
+
 ## サンプルと動作確認
 
 リポジトリの `examples/` には、ビルド後に直接開ける `vanilla.html`、対話型デモ、Node.js でのファイル出力、Web Worker の処理キュー、React の JSX、Vue 2 と Vue 3 の単一ファイルコンポーネントが含まれます。
@@ -169,7 +178,9 @@ pnpm bench
 
 `pnpm test:coverage` は Node.js のカバレッジレポートを `coverage/lcov.info` に出力します。
 
-ブラウザーテストでは対話型デモ、IIFE、Worker に加え、3 つのフレームワークで SSR 後のハイドレーションと更新後の QR コードの読み取りを確認します。インストールテストでは一時ディレクトリに同じパッケージアーカイブと各バージョンのフレームワークをインストールするため、パッケージレジストリへのアクセスが必要です。`pnpm test:pack --keep` を実行すると、検証済みのアーカイブを `artifacts/` に保存できます。
+ブラウザーテストでは対話型デモ、IIFE、Worker に加え、3 つのフレームワークで SSR 後のハイドレーションと更新後の QR コードの読み取りを確認します。
+
+インストールテストでは 6 つの一時プロジェクトに同じアーカイブをインストールするため、パッケージレジストリへのアクセスが必要です。`pnpm test:pack --browser` では React 18 と Vue 3.2 の SSR、ハイドレーション、更新も Chromium で確認します。`pnpm test:pack --keep` を実行すると、検証済みのアーカイブを `artifacts/` に保存できます。
 
 ## ライセンス
 

@@ -36,6 +36,8 @@ pnpm example:browser
 
 開啟 Vite 顯示的網址，就能調整漸層、標誌（Logo）和錯誤更正等級，切換三種預覽格式並下載圖片。
 
+啟用中央標誌後，可輸入圖片的相對路徑或 HTTPS 網址，以 QR Code 的模組為單位設定寬度、高度、圓角半徑和留白。關閉底板後，留白也會停用。跨來源模式預設為 `anonymous`。載入跨來源圖片時，圖片伺服器須透過 CORS 允許該請求。
+
 執行 `pnpm example:node` 會在 `examples/output/` 產生 SVG、一般 PNG 和以串流寫入的 PNG。若要在另一個專案試用本機版本，請先執行 `pnpm pack` 建置並封裝套件，接著在該專案執行 `pnpm add /path/to/qrcode-universal-0.2.0.tgz`，無須先發布至套件登錄站。
 
 ## 一份矩陣，三種輸出
@@ -72,7 +74,7 @@ await writeFile('hello.png', await toPNG(matrix))
 
 | 路徑 | 主要匯出項目 |
 | --- | --- |
-| `qrcode-universal` | `encode`、`toSVG`、`toPNG`、`drawCanvas`、`QRError` 和共用型別 |
+| `qrcode-universal` | `encode`、`toSVG`、`toPNG`、`drawCanvas`、`checkLogoPlacement`、`LogoPlacementOptions`、`QRError` 和共用型別 |
 | `qrcode-universal/core` | `encode`、`QRError` 和編碼相關型別 |
 | `qrcode-universal/advanced` | `encodeOptimized` 自動混合多種模式分段編碼，`encodeKanji` 指定使用 QR 漢字模式 |
 | `qrcode-universal/svg` | `toSVG`、`getSVGParts` |
@@ -108,32 +110,37 @@ export function Ticket({ url }) {
 
 伺服器端渲染（SSR）建議優先使用 SVG。Canvas 預設只在用戶端繪製。設定 `ssr="svg"` 後，網頁初次載入時會先顯示可掃描的 SVG，直到 Canvas 完成繪製。
 
+`QRCodeSVG` 在伺服器端輸出中保留外部標誌網址，掛載時再次檢查，以偵測水合前的載入失敗。變更樣式時，Canvas 會沿用進行中的請求或已載入的圖片，不會重試失敗的請求。若要重試，請變更 `src` 或 `crossOrigin`、移除後重新加入標誌，或重新掛載元件。在 React 和 Vue 3 TSX 中用 `onLogoError` 處理錯誤，在 Vue 範本中監聽 `logo-error`。
+
 ### 樣式與標誌
 
 ```js
-import { encode, toSVG, toPNG } from 'qrcode-universal'
+import { checkLogoPlacement, encode, toSVG, toPNG } from 'qrcode-universal'
 import { loadLogo } from 'qrcode-universal/browser'
 
 const qr = encode('https://example.org/', { ecl: 'H' })
+const placement = { width: 5, borderRadius: 1 }
+checkLogoPlacement(qr, placement)
 const options = {
   size: 296,
   gradient: { type: 'radial', startColor: '#005948', endColor: '#0c2456' },
-  logo: { src: await loadLogo('/mark.svg'), width: 5, borderRadius: 1 }
+  logo: { ...placement, src: await loadLogo('/mark.svg') }
 }
 const svg = toSVG(qr, { ...options, idPrefix: 'ticket-42' })
 const png = await toPNG(qr, options)
 ```
 
-SVG 使用漸層或圓角裁切時，請指定在頁面內不重複、重新渲染時也不會改變的 `idPrefix`。SVG 和框架元件可使用同站相對路徑或 HTTPS 圖片網址。若要匯出可離線使用的獨立圖片，請傳入已解碼的 RGBA8 像素資料，格式為 `{ width, height, data }`。在 Node.js 中，應用程式須自行提供像素資料，函式庫不會自動連線下載圖片。Canvas 元件非同步載入標誌失敗時，可透過 React 的 `onLogoError` 或 Vue 的 `logo-error` 處理。
+SVG 使用漸層或圓角裁切時，請指定在頁面內不重複、重新渲染時也不會改變的 `idPrefix`。SVG 和框架元件可使用同站相對路徑或 HTTPS 圖片網址。若要匯出可離線使用的獨立圖片，請傳入已解碼的 RGBA8 像素資料，格式為 `{ width, height, data }`。在 Node.js 中，應用程式須自行提供像素資料，函式庫不會自動連線下載圖片。
 
-標誌的位置和尺寸以 QR Code 的單一方格（模組）為單位。標誌底板四周預設各留 1 個模組的空白。若與定位、校正等保留區域重疊，會拋出 `LOGO_OVERLAP` 錯誤。請縮小、移動或移除標誌。加入標誌時，建議明確指定 H 級錯誤更正，並使用實際裝置測試掃描結果。漸層兩端的顏色都應與背景保持足夠的對比。
+載入圖片前，可用 `checkLogoPlacement` 以模組為單位檢查標誌和底板的位置。底板四周預設各留 1 個模組。版本 1 省略 `x` 和 `y` 時，若底板有留白，置中的標誌預設大小為 1 × 1 個模組。指定的尺寸不會自動縮小。若與保留區域重疊，會拋出 `LOGO_OVERLAP` 錯誤。版本 7 的中心有校正圖案，請移動或移除標誌。建議使用 H 級錯誤更正，讓漸層兩端的顏色都與背景保持足夠的對比，並以實際裝置測試掃描結果。
 
 ### 編碼與渲染選項
 
 - `encode` 預設使用 `ecl: 'M'`，依內容選擇數字、英數字或位元組模式，以單一區段編碼。編碼器會選擇足以容納資料的最小版本，並比較所有遮罩。可自行指定 `version`（1～40）和 `mask`（0～7）。含非 ASCII 字元的文字使用 UTF-8 和 ECI 26，原始位元組則直接編碼。
-- `encodeOptimized` 使用動態規劃決定分段方式。若執行環境不支援 Shift_JIS，會略過漢字模式。此時若直接呼叫 `encodeKanji`，則會回報錯誤。
+- `encodeOptimized` 使用動態規劃決定分段方式。對於 `①` 等 Shift_JIS 擴充字元和 `～` 等對應不一致的符號，會使用 UTF-8。設定 `kanji: false` 可停用漢字模式，保留數字和英數分段最佳化。若執行環境不支援 Shift_JIS，會自動略過漢字模式，此時呼叫 `encodeKanji` 會回報錯誤。
 - `size` 預設為 256 像素，包含四周留白的靜區。`margin` 至少為 4 個模組。圖片邊長上限為 4096 像素。預設為黑色前景和白色背景。`dark` 和 `light` 使用六位十六進位 RGB 色碼，`light` 也接受 `transparent`。
 - `toPNG` 一律回傳 Promise。預設使用系統壓縮功能，若環境不支援，則改用純 JavaScript。設定 `compression: 'store'` 可強制使用未壓縮的區塊。`toPNGStream` 回傳的非同步迭代器可直接傳給 Node.js 的 `pipeline`。
+- `toPNG` 在呼叫時讀取標誌像素，`toPNGStream` 在首次呼叫 `next()` 時讀取。之後即可重複使用原始像素資料。
 - `drawCanvas` 的 `pixelRatio` 預設為 1。框架元件掛載後，預設會讀取裝置的像素比。`path2D` 預設自動偵測，可設為 `'off'` 關閉，或傳入能回傳相容路徑物件的工廠函式。在 Node.js 中繪圖時，請提供相容的 2D Canvas。
 - 可透過 `QRError.code` 判斷編碼和渲染錯誤的原因。超過容量時為 `DATA_TOO_LONG`，繪圖空間不足時為 `INVALID_SIZE`，缺少 SVG 參照所需的 ID 前綴時為 `SVG_ID_REQUIRED`。非同步錯誤會透過 Promise 或迭代器回報。
 
@@ -153,6 +160,8 @@ await pipeline(toPNGStream(qr, { size: 580 }), createWriteStream('ticket.png'))
 
 在瀏覽器中批次產生 QR Code 時，可使用 `qrcode-universal/worker`。請在獨立的 Worker 檔案中執行 `installQRWorker(self)`，再由主執行緒將 Worker 執行個體傳給 `createQRWorker`。呼叫 `client.generate({ value, format: 'png' }, signal)` 可取得 PNG 位元組，選擇 `'svg'` 則可取得字串。完成後呼叫 `client.close()` 結束執行緒。
 
+`generate` 只會複製輸入資料和標誌像素檢視範圍內的位元組，也支援以 `SharedArrayBuffer` 為基礎的檢視。呼叫期間請暫停並行寫入。
+
 ## 原始碼範例與驗證
 
 儲存庫的 `examples/` 包含建置後可直接開啟的 `vanilla.html`、互動頁面、Node.js 檔案輸出、Web Worker 佇列、React JSX，以及 Vue 2 和 Vue 3 的單檔元件。
@@ -169,7 +178,9 @@ pnpm bench
 
 `pnpm test:coverage` 會產生 Node.js 測試覆蓋率報告 `coverage/lcov.info`。
 
-瀏覽器測試涵蓋互動頁面、IIFE、Worker，以及三種框架在 SSR 後的水合（hydration）和更新後的掃描驗證。安裝測試會在暫存目錄中安裝同一份套件壓縮檔與各版本的框架，因此需要連線至套件登錄站。使用 `pnpm test:pack --keep` 可將驗證通過的壓縮檔保留在 `artifacts/`。
+瀏覽器測試涵蓋互動頁面、IIFE、Worker，以及三種框架在 SSR 後的水合（hydration）和更新後的掃描驗證。
+
+安裝測試會在 6 個暫存專案中安裝同一份套件壓縮檔，需要連線至套件登錄站。執行 `pnpm test:pack --browser` 還會在 Chromium 中驗證 React 18 和 Vue 3.2 的 SSR、水合及更新。使用 `pnpm test:pack --keep` 可將驗證通過的壓縮檔保留在 `artifacts/`。
 
 ## 授權
 
